@@ -1,0 +1,108 @@
+[13:06:10] INFO neuralff.train: Feature set: sv1
+[13:06:14] INFO neuralff.data: Loaded fakeflavor/data/ntuples_nff24wp/QCD_MuEnriched.parquet: 5931309 rows
+[13:07:30] INFO neuralff.data: Split: train=2965655 (50%) val=1482827 (25%) test=1482827 (25%)
+[13:07:31] INFO neuralff.data:   mu_conept    clipped to [10.02, 828.4]  (11897 rows, 0.2006%, raw max 1.52e+04)
+[13:07:31] INFO neuralff.data:   mu_abseta    clipped to [0.001427, 2.393]  (11921 rows, 0.2010%, raw max 2.4)
+[13:07:32] INFO neuralff.data:   sv_masssum   clipped to [0, 24.77]  (5861 rows, 0.0988%, raw max 193.4)
+[13:07:32] INFO neuralff.data:   sv_masssum   missing in 146047 rows (2.46%) -> imputed to the training mean, with a sv_masssum__isnan indicator
+[13:07:42] INFO neuralff.train: Weights rescaled by 1/337.418 (train mean -> 1)
+[13:07:42] INFO neuralff.train:   train: sum(w)=2.966e+06  tight frac (weighted)=0.3235
+[13:07:43] INFO neuralff.train:   val  : sum(w)=1.483e+06  tight frac (weighted)=0.3255
+[13:07:43] INFO neuralff.train:   test : sum(w)=1.485e+06  tight frac (weighted)=0.3238
+[13:07:43] INFO neuralff.train: Device: cuda
+[13:07:43] INFO neuralff.train: Model: 136737 parameters, cat sizes [1, 2]
+[13:08:26] INFO neuralff.train: epoch   0  train 0.603315  val 0.593071  lr 3.00e-04 *
+[13:09:07] INFO neuralff.train: epoch   1  train 0.591756  val 0.589018  lr 3.00e-04 *
+[13:09:44] INFO neuralff.train: epoch   2  train 0.590166  val 0.589248  lr 3.00e-04
+[13:10:25] INFO neuralff.train: epoch   3  train 0.589164  val 0.586667  lr 3.00e-04 *
+[13:11:09] INFO neuralff.train: epoch   4  train 0.588522  val 0.589254  lr 3.00e-04
+[13:11:53] INFO neuralff.train: epoch   5  train 0.588285  val 0.587595  lr 3.00e-04
+[13:12:36] INFO neuralff.train: epoch   6  train 0.587712  val 0.600337  lr 3.00e-04
+[13:13:16] INFO neuralff.train: epoch   7  train 0.587693  val 0.588099  lr 3.00e-04
+[13:13:58] INFO neuralff.train: epoch   8  train 0.587115  val 0.585968  lr 3.00e-04 *
+[13:14:40] INFO neuralff.train: epoch   9  train 0.586829  val 0.585991  lr 3.00e-04
+[13:15:21] INFO neuralff.train: epoch  10  train 0.587120  val 0.586412  lr 3.00e-04
+[13:16:04] INFO neuralff.train: epoch  11  train 0.586582  val 0.586358  lr 3.00e-04
+[13:16:47] INFO neuralff.train: epoch  12  train 0.586402  val 0.585979  lr 3.00e-04
+[13:17:30] INFO neuralff.train: epoch  13  train 0.586312  val 0.586585  lr 3.00e-04
+[13:18:13] INFO neuralff.train: epoch  14  train 0.586429  val 0.585725  lr 3.00e-04 *
+[13:18:55] INFO neuralff.train: epoch  15  train 0.585861  val 0.586223  lr 3.00e-04
+[13:19:38] INFO neuralff.train: epoch  16  train 0.585919  val 0.586408  lr 3.00e-04
+[13:20:21] INFO neuralff.train: epoch  17  train 0.586000  val 0.586855  lr 3.00e-04
+[13:21:03] INFO neuralff.train: epoch  18  train 0.585677  val 0.585615  lr 3.00e-04 *
+[13:21:45] INFO neuralff.train: epoch  19  train 0.585725  val 0.585365  lr 3.00e-04 *
+[13:22:27] INFO neuralff.train: epoch  20  train 0.585630  val 0.585666  lr 3.00e-04
+[13:23:06] INFO neuralff.train: epoch  21  train 0.585392  val 0.585454  lr 3.00e-04
+[13:23:46] INFO neuralff.train: epoch  22  train 0.585423  val 0.587995  lr 3.00e-04
+[13:24:30] INFO neuralff.train: epoch  23  train 0.585276  val 0.585370  lr 3.00e-04
+[13:25:14] INFO neuralff.train: epoch  24  train 0.585113  val 0.589019  lr 3.00e-04
+[13:25:55] INFO neuralff.train: epoch  25  train 0.585507  val 0.589343  lr 1.50e-04
+[13:26:36] INFO neuralff.train: epoch  26  train 0.584204  val 0.585773  lr 1.50e-04
+[13:27:17] INFO neuralff.train: epoch  27  train 0.584010  val 0.585522  lr 1.50e-04
+[13:27:59] INFO neuralff.train: epoch  28  train 0.583718  val 0.585488  lr 1.50e-04
+[13:28:42] INFO neuralff.train: epoch  29  train 0.583697  val 0.585150  lr 1.50e-04 *
+[13:29:21] INFO neuralff.train: epoch  30  train 0.583780  val 0.586800  lr 1.50e-04
+[13:30:04] INFO neuralff.train: epoch  31  train 0.583707  val 0.584520  lr 1.50e-04 *
+[13:30:47] INFO neuralff.train: epoch  32  train 0.583634  val 0.584653  lr 1.50e-04
+[13:31:25] INFO neuralff.train: epoch  33  train 0.583611  val 0.584243  lr 1.50e-04 *
+[13:32:06] INFO neuralff.train: epoch  34  train 0.583606  val 0.584402  lr 1.50e-04
+[13:32:47] INFO neuralff.train: epoch  35  train 0.583548  val 0.584391  lr 1.50e-04
+[13:33:27] INFO neuralff.train: epoch  36  train 0.583643  val 0.585623  lr 1.50e-04
+[13:34:08] INFO neuralff.train: epoch  37  train 0.583650  val 0.584292  lr 1.50e-04
+[13:34:49] INFO neuralff.train: epoch  38  train 0.583608  val 0.584408  lr 1.50e-04
+[13:35:29] INFO neuralff.train: epoch  39  train 0.583602  val 0.586121  lr 7.50e-05
+[13:36:13] INFO neuralff.train: epoch  40  train 0.582892  val 0.584633  lr 7.50e-05
+[13:36:56] INFO neuralff.train: epoch  41  train 0.582769  val 0.584229  lr 7.50e-05 *
+[13:37:37] INFO neuralff.train: epoch  42  train 0.582746  val 0.584057  lr 7.50e-05 *
+[13:38:19] INFO neuralff.train: epoch  43  train 0.582799  val 0.584285  lr 7.50e-05
+[13:38:57] INFO neuralff.train: epoch  44  train 0.582807  val 0.585904  lr 7.50e-05
+[13:39:36] INFO neuralff.train: epoch  45  train 0.582784  val 0.583933  lr 7.50e-05 *
+[13:40:17] INFO neuralff.train: epoch  46  train 0.582832  val 0.584162  lr 7.50e-05
+[13:40:56] INFO neuralff.train: epoch  47  train 0.582757  val 0.584733  lr 7.50e-05
+[13:41:38] INFO neuralff.train: epoch  48  train 0.582771  val 0.584308  lr 7.50e-05
+[13:42:18] INFO neuralff.train: epoch  49  train 0.582758  val 0.584129  lr 7.50e-05
+[13:42:59] INFO neuralff.train: epoch  50  train 0.582712  val 0.583957  lr 7.50e-05
+[13:43:39] INFO neuralff.train: epoch  51  train 0.582732  val 0.584167  lr 3.75e-05
+[13:44:21] INFO neuralff.train: epoch  52  train 0.582398  val 0.584334  lr 3.75e-05
+[13:45:00] INFO neuralff.train: epoch  53  train 0.582398  val 0.583955  lr 3.75e-05
+[13:45:41] INFO neuralff.train: epoch  54  train 0.582333  val 0.585860  lr 3.75e-05
+[13:46:24] INFO neuralff.train: epoch  55  train 0.582372  val 0.583914  lr 3.75e-05 *
+[13:47:02] INFO neuralff.train: epoch  56  train 0.582372  val 0.583993  lr 3.75e-05
+[13:47:46] INFO neuralff.train: epoch  57  train 0.582316  val 0.584428  lr 1.87e-05
+[13:48:29] INFO neuralff.train: epoch  58  train 0.582160  val 0.583902  lr 1.87e-05 *
+[13:49:09] INFO neuralff.train: epoch  59  train 0.582170  val 0.584010  lr 1.87e-05
+[13:49:49] INFO neuralff.train: epoch  60  train 0.582157  val 0.584106  lr 1.87e-05
+[13:50:29] INFO neuralff.train: epoch  61  train 0.582160  val 0.583964  lr 1.87e-05
+[13:51:11] INFO neuralff.train: epoch  62  train 0.582136  val 0.584295  lr 1.87e-05
+[13:51:49] INFO neuralff.train: epoch  63  train 0.582139  val 0.583936  lr 9.37e-06
+[13:52:31] INFO neuralff.train: epoch  64  train 0.582041  val 0.583897  lr 9.37e-06 *
+[13:53:13] INFO neuralff.train: epoch  65  train 0.582029  val 0.583967  lr 9.37e-06
+[13:53:53] INFO neuralff.train: epoch  66  train 0.582027  val 0.583992  lr 9.37e-06
+[13:54:32] INFO neuralff.train: epoch  67  train 0.582017  val 0.584023  lr 9.37e-06
+[13:55:12] INFO neuralff.train: epoch  68  train 0.582029  val 0.583844  lr 9.37e-06 *
+[13:55:48] INFO neuralff.train: epoch  69  train 0.582000  val 0.583902  lr 9.37e-06
+[13:56:25] INFO neuralff.train: epoch  70  train 0.582034  val 0.583834  lr 9.37e-06 *
+[13:57:04] INFO neuralff.train: epoch  71  train 0.582009  val 0.583927  lr 9.37e-06
+[13:57:46] INFO neuralff.train: epoch  72  train 0.582001  val 0.583856  lr 9.37e-06
+[13:58:27] INFO neuralff.train: epoch  73  train 0.582005  val 0.583835  lr 9.37e-06
+[13:59:08] INFO neuralff.train: epoch  74  train 0.582007  val 0.583834  lr 4.69e-06
+[13:59:49] INFO neuralff.train: epoch  75  train 0.581958  val 0.583824  lr 4.69e-06 *
+[14:00:29] INFO neuralff.train: epoch  76  train 0.581967  val 0.583847  lr 4.69e-06
+[14:01:06] INFO neuralff.train: epoch  77  train 0.581947  val 0.583867  lr 4.69e-06
+[14:01:47] INFO neuralff.train: epoch  78  train 0.581960  val 0.583823  lr 4.69e-06
+[14:02:28] INFO neuralff.train: epoch  79  train 0.581968  val 0.583840  lr 4.69e-06
+[14:03:08] INFO neuralff.train: epoch  80  train 0.581962  val 0.583826  lr 2.34e-06
+[14:03:46] INFO neuralff.train: epoch  81  train 0.581928  val 0.583855  lr 2.34e-06
+[14:04:23] INFO neuralff.train: epoch  82  train 0.581922  val 0.583827  lr 2.34e-06
+[14:05:03] INFO neuralff.train: epoch  83  train 0.581927  val 0.583867  lr 2.34e-06
+[14:05:44] INFO neuralff.train: epoch  84  train 0.581911  val 0.583881  lr 2.34e-06
+[14:06:24] INFO neuralff.train: epoch  85  train 0.581929  val 0.583829  lr 2.34e-06
+[14:07:06] INFO neuralff.train: epoch  86  train 0.581917  val 0.583956  lr 1.17e-06
+[14:07:47] INFO neuralff.train: epoch  87  train 0.581908  val 0.583849  lr 1.17e-06
+[14:08:28] INFO neuralff.train: epoch  88  train 0.581907  val 0.583879  lr 1.17e-06
+[14:09:08] INFO neuralff.train: epoch  89  train 0.581911  val 0.583855  lr 1.17e-06
+[14:09:49] INFO neuralff.train: epoch  90  train 0.581908  val 0.583836  lr 1.17e-06
+[14:09:49] INFO neuralff.train: Early stopping: no val improvement for 15 epochs
+[14:09:49] INFO neuralff.train: Best epoch 75, val loss 0.583824 (3719.1 s)
+[14:09:54] INFO neuralff.train: Test: loss 0.582735  AUC 0.6782  closure sum(w f)/sum(w tight) = 1.0065
+[14:09:58] INFO neuralff.train: Wrote neuralff/data/models/nff_qcd24wp_sv1.pt and neuralff/data/models/nff_qcd24wp_sv1.meta.json

@@ -38,6 +38,23 @@ the difference and says which variables carry it. Run it once per flavor:
         --feature-set local --out fakeflavor/data/models/origin_${FL}_local.json
     done
 
+`--target bvsc` is the 4-class problem reduced to the one boundary that is
+not yet at its information ceiling: **b against c, inside one process**. Rows
+of true uds and g are dropped before anything else happens, so class balance,
+the weight clip and the split are all computed inside the b+c population:
+
+    python -m fakeflavor.train --target bvsc \
+      --config fakeflavor/config/bvsc.yaml \
+      --ntuples fakeflavor/data/ntuples_sv/QCD_MuEnriched.parquet \
+      --feature-set slim --out fakeflavor/data/models/bvsc_slim_qcd.json
+
+Why this boundary and not another: uds-vs-g is already at its ceiling (a
+dedicated binary model scores 0.693 against 0.670 for the single best feature),
+while b-vs-c is not (0.840 against 0.780 for jet_deepjet_cvb alone) — the BDT
+is still extracting +0.06 there, so that is the boundary where new information
+can still pay. It is also the boundary the fake-rate closure keeps failing on:
+the flavour-blind map over-predicts c by ~1.47 (RESULTS.md §16, neuralff §4p).
+
 Read the `local` arm (no ev_*, so the model cannot just count jets) against the
 `direct_map` arm (conePt, |eta| only), which is the part the existing flat FR
 map already absorbs. Unlike `tight`, this target *wants* class balance: QCD
@@ -92,11 +109,23 @@ log = get_logger("fakeflavor.train")
 # `sample` string the skim stamps on every row, so `load()` maps it. Combined
 # with --flavor it answers "at fixed true flavor, is a QCD fake distinguishable
 # from a ttbar fake?" — see FEATURES_LOCAL in features.py for why that matters.
+#
+# `bvsc` reads the same `flavor` column as `flavor` does and keeps its integer
+# codes unchanged — b is already 0 and c already 1 — so the only thing that
+# makes it a different target is the two-class list below, which both selects
+# the rows (main() drops everything not in `classes`) and switches the
+# objective to binary:logistic.
 TARGET_COLUMN = {"flavor": "flavor", "genflavor": "genflavor",
-                 "tight": "isTight", "origin": "sample"}
+                 "tight": "isTight", "origin": "sample", "bvsc": "flavor"}
 TARGET_CLASSES = {"flavor": CLASSES, "genflavor": CLASSES,
                   "tight": {0: "loose", 1: "tight"},
-                  "origin": {0: "QCD", 1: "TT"}}
+                  "origin": {0: "QCD", 1: "TT"},
+                  "bvsc": {0: "b", 1: "c"}}
+
+# Targets whose label column carries codes outside their own class list, so
+# main() has to drop the other rows before weighting and before the split.
+# genflavor: -1 where there is no gen jet. bvsc: 2 (uds) and 3 (g).
+SUBSET_TARGETS = ("genflavor", "bvsc")
 
 # sample string -> origin class code. Anything not listed raises rather than
 # being silently bucketed: a third process would otherwise be folded into QCD
@@ -183,9 +212,14 @@ def load(parquet: Path, features: list[str], target: str = "flavor"):
     ])
     y = build_labels(arr, target)
     w = ak.to_numpy(arr["weight"]).astype(np.float64)
-    meta = {k: ak.to_numpy(arr[k]) for k in ("run", "lumi", "evt", "mu_conept",
-                                             "mu_abseta", "isTight",
-                                             "sample", "era", "flavor")}
+    meta_cols = ["run", "lumi", "evt", "mu_conept", "mu_abseta", "isTight",
+                 "sample", "era", "flavor"]
+    # sv_n rides along where the tag has it, so --sv can slice on "does this
+    # jet have a reconstructed secondary vertex at all". Conditional because the
+    # older ntuple tags predate the SV block and would raise on the lookup.
+    if "sv_n" in arr.fields:
+        meta_cols.append("sv_n")
+    meta = {k: ak.to_numpy(arr[k]) for k in meta_cols}
     log.info("Loaded %s: %d rows x %d features", parquet, len(y), len(features))
     return X, y, w, meta
 
@@ -299,7 +333,9 @@ def main() -> None:
                         "'genflavor' = same but off the gen jet (more accurate, "
                         "see TARGET_COLUMN); "
                         "'tight' = direct P(tight|loose,x) used as the FR; "
-                        "'origin' = binary QCD vs ttbar, normally with --flavor")
+                        "'origin' = binary QCD vs ttbar, normally with --flavor; "
+                        "'bvsc' = binary b vs c within one process, uds and g "
+                        "rows dropped")
     p.add_argument("--plot-dir", default="fakeflavor/plots",
                    help="parent directory for this run's per-model plot "
                         "folders. Point it at a run directory (e.g. "
@@ -311,6 +347,12 @@ def main() -> None:
                         "training. Meant for --target origin, where the "
                         "question is posed at FIXED true flavor; it is a no-op "
                         "sanity knob for the other targets.")
+    p.add_argument("--sv", default="any", choices=["any", "none", "has"],
+                   help="keep only rows whose source jet has no reconstructed "
+                        "secondary vertex ('none') or has one ('has'). 'none' "
+                        "is the population where the neural arms lose c: "
+                        "sv_masssum is their only b/c handle and it is constant "
+                        "there. Applied before weighting and before the split.")
     p.add_argument("--cell", default=None, metavar="PTLO,PTHI,ETALO,ETAHI",
                    help="keep only rows inside one (conePt, |eta|) FR cell "
                         "before training, e.g. '10,20,0.0,0.9'. Half-open "
@@ -347,12 +389,17 @@ def main() -> None:
 
     X, y, w_phys, meta = load(Path(args.ntuples), features, args.target)
 
-    if args.target == "genflavor":
-        # The skim guarantees `flavor` in 0..3 but says nothing about the gen
-        # label, so drop the rows with no gen jet (-1) here. See TARGET_COLUMN.
+    if args.target in SUBSET_TARGETS:
+        # The label column carries codes this target does not model, and they
+        # have to go before build_weights and before the split so the class
+        # balance, the 0.999 weight clip and the 64/16/20 are all computed
+        # inside the population the model is actually fitted on.
+        #   genflavor: -1, the rows with no gen jet.
+        #   bvsc:      2 and 3, true uds and true g.
         keep = np.isin(y, list(classes))
-        log.info("genflavor: keeping %d/%d rows (%.2f%% have no gen jet)",
-                 int(keep.sum()), len(y), 100.0 * (1.0 - keep.mean()))
+        log.info("%s: keeping %d/%d rows (%.2f%% dropped as out-of-class)",
+                 args.target, int(keep.sum()), len(y),
+                 100.0 * (1.0 - keep.mean()))
         X, y, w_phys = X[keep], y[keep], w_phys[keep]
         meta = {k: v[keep] for k, v in meta.items()}
 
@@ -365,6 +412,28 @@ def main() -> None:
                  args.flavor, int(keep.sum()), len(y))
         if keep.sum() == 0:
             raise ValueError(f"no rows with flavor == {args.flavor}")
+        X, y, w_phys = X[keep], y[keep], w_phys[keep]
+        meta = {k: v[keep] for k, v in meta.items()}
+
+    if args.sv != "any":
+        # Same placement and reasoning as --flavor: before build_weights and
+        # before the split, so the class balance and the weight clip are
+        # computed within the slice.
+        #
+        # Why this slice exists. `sv_masssum` is the only b/c handle the neural
+        # fake-rate arms carry, and only 10.9% of c-flavour fakes have a
+        # reconstructed SV against 39.8% of b. In the other 89% the variable is
+        # constant, the arm cannot tell b from c, and it over-predicts c by
+        # ~1.47 exactly as the flavour-blind binned map does. `--sv none` is
+        # that population; `--sv has` is its control.
+        if "sv_n" not in meta:
+            raise ValueError(f"{args.ntuples} has no sv_n column, so --sv "
+                             f"cannot slice on vertex presence")
+        keep = (meta["sv_n"] == 0 if args.sv == "none" else meta["sv_n"] > 0)
+        log.info("sv slice '%s': keeping %d/%d rows",
+                 args.sv, int(keep.sum()), len(y))
+        if keep.sum() == 0:
+            raise ValueError(f"no rows with --sv {args.sv}")
         X, y, w_phys = X[keep], y[keep], w_phys[keep]
         meta = {k: v[keep] for k, v in meta.items()}
 
@@ -503,6 +572,7 @@ def main() -> None:
     out.with_suffix(".meta.json").write_text(json.dumps({
         "target": args.target,
         "flavor_slice": args.flavor,
+        "sv_slice": args.sv,
         "cell": args.cell,
         "ntuples": str(args.ntuples),
         "feature_set": fs_name,

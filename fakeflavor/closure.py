@@ -63,6 +63,7 @@ population it is applied to, so three variants are reported:
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 
 import awkward as ak
@@ -79,7 +80,7 @@ from .skim import STITCH_PTCORR
 
 log = get_logger(__name__)
 
-FR_ROOT = Path("/data6/Users/snuintern2/fake")
+FR_ROOT = Path(os.environ.get("FAKE_ROOT", "/data6/Users/snuintern2/fake"))
 # u/d/s are separate directories in the analyzer output but one BDT class.
 FLAVOR_MEMBERS = {"b": ["b"], "c": ["c"], "uds": ["u", "d", "s"], "g": ["g"]}
 PATHS = {0: "Mu8", 1: "Mu17"}
@@ -189,7 +190,20 @@ def map_stat_err(coef, fr_err_by_path, flavname, ix, iy, path, nx, ny):
     return np.sqrt(var)
 
 
-# bkg.cc::GetFakeRate clamps the looked-up FR before forming e = f/(1-f).
+# bkg.cc::GetFakeRate clamps the looked-up FR before forming e = f/(1-f)
+# (bkg.cc:138-140, `if (f > 0.950) f = 0.950;`).
+#
+# Which number is which, because `forms()` returns both and they answer
+# different questions:
+#   matrix          EXACT, unclamped, from exp(q). This is the DIAGNOSTIC. It is
+#                   unbounded on purpose -- `sv9` (Rule 1 deliberately broken)
+#                   reads 21409 here and paper/check_numbers.py asserts it. A
+#                   large value means the arm lives at the pole.
+#   matrix_clamped  what bkg.cc would actually compute. This is the DEPLOYED
+#                   number, and it is what a closure figure must show.
+# For every well-behaved arm the two agree to <0.02% (they never reach the
+# ceiling); they diverge only for arms that need the clamp, which is exactly
+# when the reader needs to be told.
 FR_CLAMP_LO, FR_CLAMP_HI = 0.001, 0.950
 
 
@@ -244,8 +258,13 @@ def forms(w, f, is_tight, q=None):
 
     k = max(1, int(round(0.01 * len(terms))))
     top1 = float(np.sort(terms)[-k:].sum() / matrix) if matrix > 0 else float("nan")
+    # Both tails, matching closure_root.dump_trilepton and dump. The old
+    # high-side-only count disagreed with theirs, so the same model reported two
+    # different `n_clamp` depending on which path asked.
     return {"rate": rate, "matrix": matrix, "matrix_clamped": matrix_clamped,
-            "n_clamp": int((f[fail] >= FR_CLAMP_HI).sum()), "top1pct": top1}
+            "n_clamp": int(((f[fail] <= FR_CLAMP_LO)
+                            | (f[fail] >= FR_CLAMP_HI)).sum()),
+            "top1pct": top1}
 
 
 def matrix_calibration(w, q, is_tight, nbins=10):

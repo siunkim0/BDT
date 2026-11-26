@@ -498,6 +498,36 @@ feature_sets:
   sv1p:      # sv1 + mu_jetPtRelv2
     numerical: [mu_conept, mu_abseta, sv_masssum, mu_jetPtRelv2]
     categorical: [era]
+  # 2026-11-07: from hi/track/Tools/plots/v22_Run2/deck/FlavGain_vs_invCvM_Run3.pdf -- the inputs in the
+  # upper-right quadrant (flavour-BDT gain AND QCD->ttbar SIP3D transfer 1/CvM): N jets pT > 30, SV mass,
+  # DeepJet CvL. No jet_nconst. CvL is missing (indicator) for a jet-less muon, like sv_masssum
+  sv1cj:
+    numerical: [mu_conept, mu_abseta, ev_njet30, sv_masssum, jet_deepjet_cvl]
+    categorical: [era]
+  # (2026-11-07) N jets pT > 25 + the muon's signed transverse IP significance mu_dxysig = dxy/dxyErr.
+  # CAUTION: a near label ingredient for a SIP3D tight -- Spearman(|dxysig|, |SIP3D|) = 0.73 on case-2 QCD,
+  # and only 9% of |dxysig| > 3 muons pass SIP3D < 3. Run to see the AUC / clamp cost, not as a candidate
+  sv1n25d:
+    numerical: [mu_conept, mu_abseta, ev_njet25, sv_masssum, mu_dxysig]
+    categorical: [era]
+  # sv1cj without the CvL tagger (2026-11-07): is sv1cj's clamp growth / AUC jump the tagger's?
+  # (not `sv1j` -- that name is taken below, by the jet-binned sv1 + categorical ev_njet40)
+  sv1n30:
+    numerical: [mu_conept, mu_abseta, ev_njet30, sv_masssum]
+    categorical: [era]
+  # 2026-11-09: the c-vs-light tagger on the bare kinematic base, alone (sv0c = sv0 + CvL) and with the SV
+  # mass (sv1c = sv1 + CvL) -- no nJet, no jet_nconst. Separates CvL's own AUC / clamp cost from sv1cj's
+  sv0c:
+    numerical: [mu_conept, mu_abseta, jet_deepjet_cvl]
+    categorical: [era]
+  sv1c:
+    numerical: [mu_conept, mu_abseta, sv_masssum, jet_deepjet_cvl]
+    categorical: [era]
+  # 2026-11-04: sv3 + the SV pointing angle alone (until now only beside sv_dr_jet, in sv2/sv4).
+  # Defined only where the jet has an SV (missing-value indicator otherwise)
+  sv3pa:
+    numerical: [mu_conept, mu_abseta, sv_masssum, jet_nconst, sv_pangle]
+    categorical: [era]
   sv3r:      # Run 2: sv3 + jet_ptrel
     numerical: [mu_conept, mu_abseta, sv_masssum, jet_nconst, jet_ptrel]
     categorical: [era]

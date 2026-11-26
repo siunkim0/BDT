@@ -199,6 +199,26 @@ assert len(FEATURES_SLIM) == 32, (
 assert not set(FEATURES_SLIM) - set(FEATURES_NOML), \
     "FEATURES_SLIM must stay a subset of FEATURES_NOML (no ML outputs)"
 
+# `slim` + event HT, 2026-08-30. The one variable the neural-fake-factor study
+# (BDT/neuralff RESULTS.md 4h) identified as carrying the QCD/ttbar difference
+# that survives at fixed flavour AND fixed conePt: <HT> is 72 GeV in QCD versus
+# 246 in ttbar, and conditioning the true fake rate on conePt x HT closes the
+# b ratio from 0.85 to 0.94 and the jet-less one from 0.54 to 1.02, where
+# conditioning on N_jet does not.
+#
+# `slim` already carries the other two event variables (ev_met, ev_mt) and
+# already carries jet_nconst, so this is a one-column delta against the arm
+# every _v3 deck is built on -- which is the point: the gain ranking of this
+# model against `slim`'s says how much of the separation HT was holding, and
+# where it took the gain from.
+#
+# Ordered through FEATURES_FULL like every other set, so ev_ht lands in the
+# EVENT_FEATURES block between ev_mt and ev_njet40 rather than at the end.
+_SLIM_HT_SET = _SLIM_SET | {"ev_ht"}
+FEATURES_SLIM_HT = [f for f in FEATURES_FULL if f in _SLIM_HT_SET]
+assert len(FEATURES_SLIM_HT) == 33, (
+    f"FEATURES_SLIM_HT has {len(FEATURES_SLIM_HT)}, expected 33")
+
 # `slim` without the two variables the flat FR map is binned in, by name. The
 # question it is meant to ask: what separation survives when the model cannot
 # see WHERE IN THE MAP the muon sits?
@@ -368,11 +388,135 @@ FEATURES_LOCAL = MUON_FEATURES + JET_FEATURES + SV_FEATURES
 assert not set(FEATURES_LOCAL) - set(FEATURES_FULL), \
     "FEATURES_LOCAL must stay a subset of FEATURES_FULL"
 
+# ---------------------------------------------------------------------------
+# The non-SV c study:  P(tight | loose, x)  inside `flavor == c & sv_n == 0`.
+# ---------------------------------------------------------------------------
+# The population where the neural fake-rate arms fail. `sv_masssum` is their
+# only b/c handle and it is CONSTANT here (no reconstructed vertex), so the arm
+# gives b and c the same fake factor and over-predicts c by ~1.47, exactly as
+# the flavour-blind binned map does. 89% of c-flavour fakes live here.
+#
+# Built by RELAXING `direct` in two places and tightening it in one, each
+# measured rather than argued (Spearman |rho| against the two variables that
+# DEFINE tight -- miniPFRelIso and |SIP3D| -- on inclusive QCD Run 2; the
+# study's own threshold is 0.37):
+#
+#   RELEASED, because they measured clean:
+#     mu_jetPtRelv2   0.219 / 0.012   the muon's momentum transverse to the jet
+#                                     axis, set by the parent hadron mass
+#                                     (m_B 5.28 vs m_D 1.87 GeV). Cleaner than
+#                                     jet_nconst (0.350), which every arm in the
+#                                     study already trains on.
+#     mu_conept       kept as the map's own axis. Admissible ONLY because mu_pt
+#                     is absent -- the PAIR determines miniiso exactly. This is
+#                     the same argument that lets FEATURES_DIRECT_MAP keep it.
+#
+#   KEPT OUT, because they measured dirty -- these were judgement calls in
+#   `direct` and the measurement upheld them:
+#     mu_pfiso04 0.561, mu_jetRelIso 0.466, jet_muEF 0.368, and with them
+#     jet_muonSubtr / jet_ptratio (~0.37-0.43). The whole "muon's share of the
+#     jet" family reads isolation back, however different it looks.
+#
+#   DROPPED as constant: the sv_* block. Under `--sv none` every one of them is
+#   0 or NaN, so they are dead weight that xgboost would still split on.
+#
+# The ML outputs (jet_deepjet_*, jet_qgl, jet_puIdDisc, mu_mva*, mu_softMva)
+# stay out deliberately: the question is which PHYSICAL variable moves the fake
+# rate, and a tagger score answers it with another model's opinion.
+# Every member of the set was measured, not just the two being added, and the
+# sweep caught three more over the line:
+#     mu_conept          0.416   EXCLUDED -- see below
+#     jet_neEmEF         0.378   dropped
+#     mu_jetNDauCharged  0.372   dropped
+# The last two sit within noise of 0.37 and are the obvious first things to put
+# back if the importance study comes out thin; they are excluded here so that
+# the same threshold is applied to every candidate rather than only to the ones
+# that were not wanted. jet_muEF (0.368) goes with them: it is under the line,
+# but jet_muonSubtr and jet_ptratio in the same "muon's share of the jet"
+# family are at 0.43, and keeping one third of a family is not a rule.
+#
+# mu_conept is EXCLUDED, following FEATURES_DIRECT. It was briefly kept here on
+# the precedent of FEATURES_DIRECT_MAP; that was WRONG, and the error is worth
+# recording because the marginal correlations do not show it. That precedent
+# holds only because conePt sits there ALONE, with nothing to divide by. This
+# set is full of pT proxies -- Spearman against mu_pt, measured inside the
+# slice:  jet_rawpt 0.910   jet_pt 0.909   mu_ptErr 0.906   jet_mass 0.771
+# -- and since conePt = pt x (1 + max(0, miniiso - 0.1)), conePt over any one
+# of them recovers the isolation. Not theoretical: the model trained with
+# conePt in scored test AUC 0.9361, squarely inside the 0.95-0.97 band this
+# file already documents as the signature of the leak, against ~0.69 for the
+# honest map baseline.
+#
+# With conePt gone the pT proxies are harmless -- there is no isolation
+# numerator left for them to pair with -- so jet_pt, jet_rawpt, jet_mass and
+# mu_ptErr all STAY, as the physical variables they are. That is the same
+# bargain FEATURES_DIRECT strikes.
+_CNOSV_DROP = set(TIGHT_WP_VARS) - {"mu_jetPtRelv2"}
+_CNOSV_DROP |= {"mu_jetRelIso", "jet_muEF", "jet_muonSubtr", "jet_ptratio",
+                "jet_neEmEF", "mu_jetNDauCharged",
+                "jet_deepjet_b", "jet_deepjet_cvb", "jet_deepjet_cvl",
+                "jet_deepjet_qg", "jet_qgl", "jet_puIdDisc"}
+FEATURES_CNOSV = [f for f in FEATURES_FULL
+                  if f not in _CNOSV_DROP and not f.startswith("sv_")]
+
+# ---------------------------------------------------------------------------
+# The KS feature list:  every x variable of the bin-by-bin QCD-vs-TTLJ SIP3D KS
+# scan, hi/track/Tools/plots/v22_Run2/ks_binbybin_QCDvsTTLJ_2022EE/incl/ (81
+# KS_vs_<X>.png, defined in fakesel_overlay.py::SIP3DX_VARS), minus the three
+# miniIso columns (MiniIso, MiniIsoChg, MiniIsoNeu) -> 78. Same order as
+# SIP3DX_VARS: muon, jet, tagger, SV, event.
+#
+# Not a subset of FEATURES_FULL, deliberately, to match the KS list one to one:
+#   * mu_eta, mu_phi, jet_eta (signed) and ev_nTrueInt (MC truth) are in
+#     EXCLUDED for every other set.
+#   * mu_ip3derr = |IP3D| / |SIP3D| and mu_invip3derr = |SIP3D| / |IP3D| are not
+#     ntuple branches. They are defined exactly as fakesel_overlay.py defines
+#     them and must be added to the parquet before training (NaN where the
+#     denominator is 0); load() reads columns by name and will raise otherwise.
+#
+# mu_sip3d is not here (it is the KS y axis, not an x variable), and neither is
+# miniIso, but both are recoverable: IP3D / IP3DErr = SIP3D exactly, and
+# conePt / pt = 1 + (miniIso - 0.1) whenever miniIso > 0.1. Kept anyway, by
+# decision (2026-11-07) -- this set reproduces the KS list, not a leak-free one.
+FEATURES_KS78 = [
+    # muon
+    "mu_pt", "mu_conept", "mu_eta", "mu_phi",
+    "mu_dxy", "mu_dxyerr", "mu_dxysig", "mu_dz", "mu_dzerr", "mu_dzsig",
+    "mu_ip3d", "mu_ip3derr", "mu_invip3derr",
+    "mu_pfiso03", "mu_pfiso03_chg", "mu_pfiso04", "mu_tkreliso",
+    "mu_ptErr", "mu_ptErrRel", "mu_segmentComp", "mu_nStations",
+    "mu_nTrkLayers", "mu_mvaTTH", "mu_mvaLowPt", "mu_softMva",
+    "mu_jetPtRelv2", "mu_jetRelIso", "mu_jetNDauCharged",
+    # jet
+    "jet_pt", "jet_rawpt", "jet_eta", "jet_mass", "jet_area", "jet_dr_mu",
+    "jet_ptratio", "jet_ptrel", "jet_chHEF", "jet_neHEF", "jet_chEmEF",
+    "jet_neEmEF", "jet_muEF", "jet_muonSubtr", "jet_nconst", "jet_nmuons",
+    "jet_nelectrons",
+    # tagger
+    "jet_deepjet_b", "jet_deepjet_cvb", "jet_deepjet_cvl", "jet_deepjet_qg",
+    "jet_qgl", "jet_puIdDisc",
+    # SV
+    "sv_n", "sv_mass", "sv_masssum", "sv_pt", "sv_ptratio", "sv_dlensig",
+    "sv_dxysig", "sv_pangle", "sv_chi2", "sv_ntracks", "sv_dr_jet", "sv_dr_mu",
+    # event
+    "ev_met", "ev_mt", "ev_dphi_mu_met", "ev_ht",
+    "ev_njet25", "ev_njet30", "ev_njet40", "ev_njet60",
+    "ev_awayjet_pt", "ev_awayjet_dr", "ev_awayjet_dphi",
+    "ev_nPV", "ev_nPVsGood", "ev_rho", "ev_nTrueInt",
+]
+assert len(FEATURES_KS78) == len(set(FEATURES_KS78)) == 78, \
+    "FEATURES_KS78 must be the 78 distinct KS x variables"
+
+# 2024 (NanoAODv15): ks78 minus the two inputs NanoAODv15 does not carry, Muon_mvaTTH and Jet_qgl. As in Run 3,
+# jet_puIdDisc stays and is all-NaN (PUPPI jets have no pileup ID), so 75 inputs are live.
+FEATURES_KS76 = [f for f in FEATURES_KS78 if f not in ("mu_mvaTTH", "jet_qgl")]
+
 FEATURE_SETS = {
     "full": FEATURES_FULL,
     "notag": FEATURES_NOTAG,
     "noml": FEATURES_NOML,
     "slim": FEATURES_SLIM,
+    "slim_ht": FEATURES_SLIM_HT,
     "slim_nokin": FEATURES_SLIM_NOKIN,
     "slim_nomukin": FEATURES_SLIM_NOMUKIN,
     "slim_nomukin28": FEATURES_SLIM_NOMUKIN28,
@@ -380,6 +524,9 @@ FEATURE_SETS = {
     "direct": FEATURES_DIRECT,
     "direct_map": FEATURES_DIRECT_MAP,
     "local": FEATURES_LOCAL,
+    "cnosv": FEATURES_CNOSV,
+    "ks78": FEATURES_KS78,
+    "ks76": FEATURES_KS76,
 }
 
 # Branches present in the ntuple that are deliberately NOT features:

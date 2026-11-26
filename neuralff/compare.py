@@ -34,7 +34,8 @@ import numpy as np
 
 from src.utils import get_logger, load_yaml
 from . import data as D
-from .fakefactor import FakeFactor
+# `FakeFactor` pulls torch, which the LCG/ROOT view does not have — imported
+# inside main() so `--draw-root` can run this same module under `rot`.
 
 log = get_logger("neuralff.compare")
 
@@ -42,8 +43,16 @@ ETA_COLORS = ["tab:blue", "tab:orange", "tab:red"]
 
 
 # ---------------------------------------------------------------- binned maps
+#
+# `axes` is the (pt column, eta column) pair of the reference map — mu_conept /
+# mu_abseta for muons, el_conept / el_abssceta for electrons. It is threaded
+# through as an argument rather than kept in a module global so that a caller
+# holding two bundles of different flavour (closure_root, for the eµµ channel)
+# cannot mix them up by import order. The default is the muon pair, so every
+# existing call site is unchanged.
 def cell_conept(cols: dict, idx: np.ndarray, ptb: np.ndarray,
-                overflow: str = "drop") -> np.ndarray:
+                overflow: str = "drop",
+                axes: tuple[str, str] = D.DEFAULT_AXES) -> np.ndarray:
     """conePt used for cell assignment, with the overflow convention applied.
 
     'drop' leaves values above the last edge alone, so the `< ptb[-1]` test
@@ -51,15 +60,15 @@ def cell_conept(cols: dict, idx: np.ndarray, ptb: np.ndarray,
     the last bin — what fake.cc's histograms do. See binning.overflow in the
     config for the measurement that settles which is which.
     """
-    cp = np.asarray(cols["mu_conept"], dtype=np.float64)[idx]
+    cp = np.asarray(cols[axes[0]], dtype=np.float64)[idx]
     return np.minimum(cp, ptb[-1] - 0.1) if overflow == "clip" else cp
 
 
 def binned_fr(cols: dict, idx: np.ndarray, ptb: np.ndarray, etab: np.ndarray,
-              overflow: str = "drop"):
+              overflow: str = "drop", axes: tuple[str, str] = D.DEFAULT_AXES):
     """Sum w(tight)/Sum w(loose) per cell, with binomial-style weighted errors."""
-    cp = cell_conept(cols, idx, ptb, overflow)
-    ae = np.asarray(cols["mu_abseta"], dtype=np.float64)[idx]
+    cp = cell_conept(cols, idx, ptb, overflow, axes)
+    ae = np.asarray(cols[axes[1]], dtype=np.float64)[idx]
     w = np.asarray(cols["weight"], dtype=np.float64)[idx]
     t = np.asarray(cols["isTight"])[idx].astype(bool)
 
@@ -103,10 +112,11 @@ def official_fr(cfg: dict, sample: str, era: str):
 
 
 def ml_projection(f: np.ndarray, cols: dict, idx: np.ndarray,
-                  ptb: np.ndarray, etab: np.ndarray, overflow: str = "drop"):
+                  ptb: np.ndarray, etab: np.ndarray, overflow: str = "drop",
+                  axes: tuple[str, str] = D.DEFAULT_AXES):
     """Weighted mean and weighted std of f(x) inside each cell."""
-    cp = cell_conept(cols, idx, ptb, overflow)
-    ae = np.asarray(cols["mu_abseta"], dtype=np.float64)[idx]
+    cp = cell_conept(cols, idx, ptb, overflow, axes)
+    ae = np.asarray(cols[axes[1]], dtype=np.float64)[idx]
     w = np.asarray(cols["weight"], dtype=np.float64)[idx]
 
     nx, ny = len(ptb) - 1, len(etab) - 1
@@ -127,7 +137,9 @@ def ml_projection(f: np.ndarray, cols: dict, idx: np.ndarray,
 
 
 # -------------------------------------------------------------------- plotting
-def plot_vs_ptcorr(ptb, etab, binned, berr, ml, mlsd, official, title, path):
+def plot_vs_ptcorr(ptb, etab, binned, berr, ml, mlsd, official, title, path,
+                   etalab=r"$|\eta|$"):
+    inner = etalab.strip("$")   # for the `a < |eta| < b` titles
     fig, axes = plt.subplots(1, len(etab) - 1, figsize=(4.6 * (len(etab) - 1), 4.2),
                              sharey=True)
     centers = 0.5 * (ptb[:-1] + ptb[1:])
@@ -154,7 +166,7 @@ def plot_vs_ptcorr(ptb, etab, binned, berr, ml, mlsd, official, title, path):
                     label="binned FR (this sample)")
         ax.set_xscale("log")
         ax.set_xlabel(r"$p_T^{corr}$ [GeV]")
-        ax.set_title(rf"${etab[iy]:g} < |\eta| < {etab[iy+1]:g}$", fontsize=10)
+        ax.set_title(rf"${etab[iy]:g} < {inner} < {etab[iy+1]:g}$", fontsize=10)
         ax.grid(alpha=0.3)
     np.atleast_1d(axes)[0].set_ylabel("fake rate $f$")
     np.atleast_1d(axes)[0].set_ylim(0, None)
@@ -166,7 +178,8 @@ def plot_vs_ptcorr(ptb, etab, binned, berr, ml, mlsd, official, title, path):
     log.info("Wrote %s", path)
 
 
-def plot_vs_eta(ptb, etab, binned, berr, ml, mlsd, official, title, path):
+def plot_vs_eta(ptb, etab, binned, berr, ml, mlsd, official, title, path,
+                etalab=r"$|\eta|$"):
     n = len(ptb) - 1
     ncol = 4
     nrow = int(np.ceil(n / ncol))
@@ -190,7 +203,7 @@ def plot_vs_eta(ptb, etab, binned, berr, ml, mlsd, official, title, path):
         ax.errorbar(centers, binned[ix], yerr=berr[ix], xerr=xerr, fmt="o",
                     color="k", ms=4.5, lw=1.2, zorder=4, label="binned")
         ax.set_title(rf"$p_T^{{corr}} \in [{ptb[ix]:g}, {ptb[ix+1]:g}]$", fontsize=9)
-        ax.set_xlabel(r"$|\eta|$")
+        ax.set_xlabel(etalab)
         ax.grid(alpha=0.3)
     for ax in axes[n:]:
         ax.axis("off")
@@ -203,7 +216,7 @@ def plot_vs_eta(ptb, etab, binned, berr, ml, mlsd, official, title, path):
     log.info("Wrote %s", path)
 
 
-def plot_maps(ptb, etab, binned, ml, title, path):
+def plot_maps(ptb, etab, binned, ml, title, path, etalab=r"$|\eta|$"):
     fig, axes = plt.subplots(1, 3, figsize=(15, 3.6))
     ratio = ml / np.where(binned > 0, binned, np.nan)
     for ax, arr, name, kw in [
@@ -213,7 +226,7 @@ def plot_maps(ptb, etab, binned, ml, title, path):
         im = ax.pcolormesh(ptb, etab, arr.T, shading="flat", **kw)
         ax.set_xscale("log")
         ax.set_xlabel(r"$p_T^{corr}$ [GeV]")
-        ax.set_ylabel(r"$|\eta|$")
+        ax.set_ylabel(etalab)
         ax.set_title(name, fontsize=10)
         fig.colorbar(im, ax=ax)
         for ix in range(len(ptb) - 1):
@@ -230,15 +243,30 @@ def plot_maps(ptb, etab, binned, ml, title, path):
     log.info("Wrote %s", path)
 
 
-def plot_ff_surface(ff, cols, idx, title, path):
-    """Paper Fig. 7/8: F(x) over (mu_pt, ev_met) and (mu_pt, |eta|) grids.
+def plot_ff_surface(ff, cols, idx, title, path,
+                    axes_cols: tuple[str, str] = D.DEFAULT_AXES,
+                    etalab: str = r"$|\eta|$"):
+    """Paper Fig. 7/8: F(x) over (pT, ev_met) and (pT, |eta|) grids.
 
     Every non-scanned feature is fixed at the weighted median of the sample, so
     the panel shows the model's own structure rather than a population average.
+
+    The pT scanned is whichever pT the MODEL actually takes. This used to be
+    hardcoded to `mu_pt`, which is an input only in the `paper5_rawpt` arm — for
+    `paper5` and every `sv*` arm, `grid_columns` was writing a column that
+    `D.encode` then ignored, so the x axis of these panels was flat by
+    construction (fixed 2026-08-18). Any FF_surface_*.png produced before that
+    should be regenerated.
     """
     from .fakefactor import grid_columns
     num = ff.enc.numerical
     cat = ff.enc.categorical
+    # The map's own pT axis if the model takes it, else any raw pT it does.
+    pt_feat = axes_cols[0] if axes_cols[0] in num else \
+        next((c for c in num if c.endswith("_pt")), None)
+    if pt_feat is None:
+        log.warning("No pT feature among %s — skipping the F(x) surface", num)
+        return
     base = {}
     for c in num:
         base[c] = float(np.median(np.asarray(cols[c], dtype=np.float64)[idx]))
@@ -251,27 +279,229 @@ def plot_ff_surface(ff, cols, idx, title, path):
     scans = []
     if "ev_met" in num:
         scans.append(("ev_met", np.linspace(0, 60, 60), r"$E_T^{miss}$ [GeV]"))
-    if "mu_abseta" in num:
-        scans.append(("mu_abseta", np.linspace(0, 2.4, 60), r"$|\eta|$"))
+    if axes_cols[1] in num:
+        eta_hi = float(np.nanmax(np.asarray(cols[axes_cols[1]],
+                                            dtype=np.float64)[idx]))
+        scans.append((axes_cols[1], np.linspace(0, eta_hi, 60), etalab))
     if not scans:
         return
 
-    fig, axes = plt.subplots(1, len(scans), figsize=(6.0 * len(scans), 4.2))
-    for ax, (name, yv, ylab) in zip(np.atleast_1d(axes), scans):
+    fig, axs = plt.subplots(1, len(scans), figsize=(6.0 * len(scans), 4.2))
+    for ax, (name, yv, ylab) in zip(np.atleast_1d(axs), scans):
         PT, YV = np.meshgrid(pt, yv, indexing="ij")
-        g = grid_columns(base, mu_pt=PT.ravel(), **{name: YV.ravel()})
+        g = grid_columns(base, **{pt_feat: PT.ravel(), name: YV.ravel()})
         f = ff.fake_rate(g).reshape(PT.shape)
         im = ax.pcolormesh(pt, yv, f.T, shading="auto", cmap="viridis")
-        ax.set_xlabel(r"$p_T^{\mu}$ [GeV]")
+        ax.set_xlabel(pt_feat)
         ax.set_ylabel(ylab)
         fig.colorbar(im, ax=ax, label="fake rate $f$")
     fixed = ", ".join(f"{k}={base[k]:.3g}" if isinstance(base[k], float)
                       else f"{k}={base[k]}" for k in base
-                      if k not in ("mu_pt",) + tuple(s[0] for s in scans))
+                      if k not in (pt_feat,) + tuple(s[0] for s in scans))
     fig.suptitle(f"{title}\nfixed: {fixed}", fontsize=10)
     fig.tight_layout()
     fig.savefig(path, dpi=150)
     plt.close(fig)
+    log.info("Wrote %s", path)
+
+
+
+# --------------------------------------------------------------- ROOT version
+# The same figure as plot_vs_ptcorr, drawn with ROOT instead of matplotlib.
+# It runs in a second pass (`--draw-root`) because ROOT and torch do not live
+# in the same environment here: pass 1 writes the arrays with `--npz`, pass 2
+# reads that npz under `rot`. Everything drawn comes out of the npz, so the two
+# versions of the figure cannot disagree about the numbers.
+ROOT_ETA_COLORS = ["#1f77b4", "#ff7f0e", "#d62728"]     # matplotlib tab: colours
+ROOT_OFFICIAL_COLOR = "#2ca02c"                          # tab:green
+
+
+def _pad_edges(n, m_left=0.16, m_side=0.02):
+    """x edges of n pads whose FRAMES all come out the same width.
+
+    Only the first pad carries the y axis, so it needs a wide left margin. Equal
+    pad widths would then give it a visibly narrower frame than the others.
+    """
+    d = 1.0 / (1.0 / (1.0 - m_left - m_side) + (n - 1) / (1.0 - 2 * m_side))
+    w0 = d / (1.0 - m_left - m_side)
+    w = d / (1.0 - 2 * m_side)
+    edges = [0.0, w0]
+    for _ in range(n - 1):
+        edges.append(edges[-1] + w)
+    edges[-1] = 1.0
+    return edges, w0, w
+
+
+def _grid_lines(x0, x1, ymax, ystep):
+    """(vertical xs, horizontal ys) for the grid, drawn by hand.
+
+    `pad.SetGridx()` is honoured only when the pad paints a histogram; the
+    frame here is drawn with "axis", so ROOT reports GetGridx() == True and
+    paints nothing. TLine is deterministic and matches matplotlib's faint grid.
+    """
+    xs, d = [], 10.0 ** np.floor(np.log10(x0))
+    while d <= x1:
+        for m in range(1, 10):
+            v = m * d
+            if x0 < v < x1:
+                xs.append(v)
+        d *= 10.0
+    ys = [k * ystep for k in range(1, int(ymax / ystep) + 1)]
+    return xs, ys
+
+
+def _nice_step(ymax, target=6):
+    """A round tick step giving roughly `target` gridlines up to ymax."""
+    raw = ymax / target
+    p10 = 10.0 ** np.floor(np.log10(raw))
+    for m in (1, 2, 2.5, 5, 10):
+        if m * p10 >= raw:
+            return m * p10
+    return 10 * p10
+
+
+def plot_vs_ptcorr_root(npz_path, path, m_left=0.16, m_side=0.02):
+    """Pass 2 of the ROOT figure: read the npz pass 1 wrote and draw it."""
+    import ROOT
+    ROOT.gROOT.SetBatch(True)
+    ROOT.gStyle.SetOptStat(0)
+    ROOT.gStyle.SetTextFont(42)
+
+    d = np.load(npz_path, allow_pickle=True)
+    ptb, etab = d["ptb"], d["etab"]
+    binned, berr, ml, mlsd = d["binned"], d["berr"], d["ml"], d["mlsd"]
+    official = d["official"] if "official" in d.files else None
+    if official is not None and official.size and np.all(np.isnan(official)):
+        official = None
+    # TLatex renders non-ASCII as mojibake ("—" came out as "â"), so the
+    # title is transliterated rather than passed through.
+    title = str(d["title"]) if "title" in d.files else ""
+    title = title.replace("\u2014", "-").replace("\u2013", "-")
+    etalab = str(d["etalab"]) if "etalab" in d.files else "|#eta|"
+
+    ny = len(etab) - 1
+    centers = 0.5 * (ptb[:-1] + ptb[1:])
+    xerr = 0.5 * (ptb[1:] - ptb[:-1])
+
+    # One y range for all pads, as in the shared-y matplotlib version.
+    top = [ml + mlsd, binned + berr]
+    if official is not None:
+        top.append(official)
+    ymax = float(np.nanmax([np.nanmax(a) for a in top])) * 1.12
+
+    edges, w0, w = _pad_edges(ny, m_left, m_side)
+    cvs = ROOT.TCanvas("frptcorr", "", 560 * ny, 540)
+    keep = []
+    for iy in range(ny):
+        pad = ROOT.TPad(f"p{iy}", "", edges[iy], 0.0, edges[iy + 1], 0.92)
+        pad.SetLeftMargin(m_left if iy == 0 else m_side)
+        pad.SetRightMargin(m_side)
+        pad.SetBottomMargin(0.15)
+        pad.SetTopMargin(0.06)
+        pad.SetLogx()
+        pad.SetGridx(); pad.SetGridy()
+        pad.Draw(); pad.cd()
+        keep.append(pad)
+
+        frame = ROOT.TH1F(f"fr{iy}", "", 100, ptb[0] * 0.90, ptb[-1] * 1.15)
+        frame.SetMinimum(0.0); frame.SetMaximum(ymax)
+        frame.GetXaxis().SetTitle("p_{T}^{corr} [GeV]")
+        frame.GetXaxis().SetTitleSize(0.055)
+        frame.GetXaxis().SetLabelSize(0.048)
+        frame.GetXaxis().SetTitleOffset(1.15)
+        frame.GetXaxis().SetMoreLogLabels()
+        frame.GetYaxis().SetTitle("fake rate #it{f}")
+        # Sizes are fractions of the PAD, and pad 0 is the wider one, so the
+        # same nominal size would print smaller there than in its neighbours.
+        sc = (w0 / w) if iy == 0 else 1.0
+        frame.GetXaxis().SetTitleSize(0.055 / sc)
+        frame.GetXaxis().SetLabelSize(0.048 / sc)
+        frame.GetYaxis().SetTitleSize(0.055 / sc)
+        frame.GetYaxis().SetLabelSize(0.048 / sc)
+        frame.GetYaxis().SetTitleOffset(1.35)
+        if iy:
+            frame.GetYaxis().SetLabelSize(0)
+            frame.GetYaxis().SetTitleSize(0)
+        # "g" is what actually paints the grid; SetGridx/y alone left the pad
+        # empty behind the data.
+        frame.Draw("axis")
+        gx, gy = _grid_lines(ptb[0] * 0.90, ptb[-1] * 1.15, ymax,
+                             _nice_step(ymax))
+        for xv in gx:
+            ln = ROOT.TLine(xv, 0.0, xv, ymax)
+            ln.SetLineColor(ROOT.kGray); ln.SetLineWidth(1); ln.Draw()
+            keep.append(ln)
+        for yv in gy:
+            ln = ROOT.TLine(ptb[0] * 0.90, yv, ptb[-1] * 1.15, yv)
+            ln.SetLineColor(ROOT.kGray); ln.SetLineWidth(1); ln.Draw()
+            keep.append(ln)
+        keep.append(frame)
+
+        col = ROOT.TColor.GetColor(ROOT_ETA_COLORS[iy % len(ROOT_ETA_COLORS)])
+
+        # band: +-1 s.d. of f inside the cell, a closed polygon through the
+        # bin centres (fill_between's own convention)
+        n = len(centers)
+        band = ROOT.TGraph(2 * n)
+        for i in range(n):
+            band.SetPoint(i, centers[i], ml[i, iy] + mlsd[i, iy])
+            band.SetPoint(2 * n - 1 - i, centers[i], ml[i, iy] - mlsd[i, iy])
+        band.SetFillColorAlpha(col, 0.18)
+        band.SetLineWidth(0)
+        band.Draw("f")
+        keep.append(band)
+
+        if official is not None:
+            step = ROOT.TGraph(2 * n)
+            for i in range(n):                       # where="post"
+                step.SetPoint(2 * i, ptb[i], official[i, iy])
+                step.SetPoint(2 * i + 1, ptb[i + 1], official[i, iy])
+            step.SetLineColor(ROOT.TColor.GetColor(ROOT_OFFICIAL_COLOR))
+            step.SetLineStyle(2); step.SetLineWidth(2)
+            step.Draw("l")
+            keep.append(step)
+
+        gml = ROOT.TGraphErrors(n, centers, np.ascontiguousarray(ml[:, iy]),
+                                xerr, np.zeros(n))
+        gml.SetMarkerStyle(21); gml.SetMarkerSize(1.0)
+        gml.SetMarkerColor(col); gml.SetLineColor(col); gml.SetLineWidth(2)
+        gml.Draw("pz")
+        keep.append(gml)
+
+        # last, so it sits on top of everything it is compared with
+        gb = ROOT.TGraphErrors(n, centers, np.ascontiguousarray(binned[:, iy]),
+                               xerr, np.ascontiguousarray(berr[:, iy]))
+        gb.SetMarkerStyle(20); gb.SetMarkerSize(0.9)
+        gb.SetMarkerColor(ROOT.kBlack); gb.SetLineColor(ROOT.kBlack)
+        gb.SetLineWidth(2)
+        gb.Draw("pz")
+        keep.append(gb)
+
+        lat = ROOT.TLatex(); lat.SetNDC(); lat.SetTextFont(42)
+        lat.SetTextSize(0.050 / sc); lat.SetTextAlign(22)
+        lo, hi = etab[iy], etab[iy + 1]
+        lat.DrawLatex(0.5 * (1 + (m_left if iy == 0 else m_side) - m_side),
+                      0.955, f"{lo:g} < {etalab} < {hi:g}")
+        keep.append(lat)
+
+        if iy == ny - 1:
+            # Wide enough for the longest entry: at 0.40 the text ran off
+            # the right edge of the pad and was clipped mid-word.
+            leg = ROOT.TLegend(0.22, 0.70, 1.0 - m_side - 0.01, 0.945)
+            leg.SetFillStyle(0); leg.SetBorderSize(0); leg.SetTextSize(0.034)
+            leg.AddEntry(band, "ML: #pm1 s.d. of #it{f} within the cell", "f")
+            if official is not None:
+                leg.AddEntry(step, "official fr/*.json", "l")
+            leg.AddEntry(gml, "ML: weighted mean of #it{f} in cell", "pl")
+            leg.AddEntry(gb, "binned FR (this sample)", "pl")
+            leg.Draw()
+            keep.append(leg)
+        cvs.cd()
+
+    sup = ROOT.TLatex(); sup.SetNDC(); sup.SetTextFont(42)
+    sup.SetTextSize(0.042); sup.SetTextAlign(22)
+    sup.DrawLatex(0.5, 0.955, title)
+    cvs.SaveAs(str(path))
     log.info("Wrote %s", path)
 
 
@@ -290,21 +520,42 @@ def main() -> None:
     p.add_argument("--feature-set", default=None,
                    help="only needed without --model; otherwise the bundle's "
                         "own feature set is used")
+    p.add_argument("--npz-dir", default=None,
+                   help="also dump the arrays behind FR_vs_ptcorr_<tag>.png to "
+                        "<dir>/frptcorr_<tag>.npz, which --draw-root reads")
+    p.add_argument("--draw-root", default=None,
+                   help="second pass: draw the ROOT version of the FR-vs-ptcorr "
+                        "figure from this npz and exit. Runs under `rot`, not "
+                        "the venv, and touches neither torch nor the parquet.")
     p.add_argument("--no-official", action="store_true",
                    help="skip the fr/*.json overlay (e.g. when the ntuple region "
                         "does not match the one the official map was measured in)")
     args = p.parse_args()
 
+    if args.draw_root:
+        src = Path(args.draw_root)
+        out = Path(args.out)
+        if out.suffix != ".png":
+            out = out / (src.stem.replace("frptcorr_", "FR_vs_ptcorr_")
+                         + "_root.png")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        plot_vs_ptcorr_root(src, out)
+        return
+
     cfg = load_yaml(args.config)
     ptb = np.asarray(cfg["binning"]["ptcorr"], dtype=np.float64)
     etab = np.asarray(cfg["binning"]["abseta"], dtype=np.float64)
     overflow = cfg["binning"].get("overflow", "drop")
+    axes = D.axis_cols(cfg)
+    _, etalab = D.axis_labels(cfg)
     log.info("conePt overflow convention: %s", overflow)
+    log.info("Map axes: %s x %s", *axes)
     outdir = Path(args.out)
     outdir.mkdir(parents=True, exist_ok=True)
 
     # The model's own feature set decides which columns are read, so a bundle
     # trained on one arm can never be evaluated through the other's columns.
+    from .fakefactor import FakeFactor
     ff = FakeFactor(args.model) if args.model else None
     fset = args.feature_set or (ff.feature_set if ff else None)
     log.info("Feature set: %s", fset or cfg.get("default_set"))
@@ -336,13 +587,13 @@ def main() -> None:
         idx_all = np.flatnonzero(sel)
         idx_te = np.flatnonzero(sel & test_mask)
 
-        binned, berr = binned_fr(cols, idx_all, ptb, etab, overflow)
-        b_te, _ = binned_fr(cols, idx_te, ptb, etab, overflow)
+        binned, berr = binned_fr(cols, idx_all, ptb, etab, overflow, axes)
+        b_te, _ = binned_fr(cols, idx_te, ptb, etab, overflow, axes)
         if ff is None:
             ml = mlsd = np.full_like(binned, np.nan)
         else:
             ml, mlsd = ml_projection(f_all[idx_te], cols, idx_te, ptb, etab,
-                                     overflow)
+                                     overflow, axes)
 
         official = None
         if not args.no_official and era != "ALL":
@@ -359,7 +610,7 @@ def main() -> None:
         # closure on the test split: sum(w f) must equal sum(w) over tight muons
         w = np.asarray(cols["weight"], dtype=np.float64)[idx_te]
         t = np.asarray(cols["isTight"])[idx_te].astype(float)
-        ae = np.asarray(cols["mu_abseta"], dtype=np.float64)[idx_te]
+        ae = np.asarray(cols[axes[1]], dtype=np.float64)[idx_te]
         closure, closure_eta = float("nan"), []
         if ff is not None:
             closure = float((w * f_all[idx_te]).sum() / (w * t).sum())
@@ -372,14 +623,23 @@ def main() -> None:
         title = f"{args.sample}, {era} — neural fake factor vs binned FR"
         if ff is not None:
             plot_vs_ptcorr(ptb, etab, binned, berr, ml, mlsd, official, title,
-                           outdir / f"FR_vs_ptcorr_{tag}.png")
+                           outdir / f"FR_vs_ptcorr_{tag}.png", etalab)
+            if args.npz_dir:
+                nd = Path(args.npz_dir)
+                nd.mkdir(parents=True, exist_ok=True)
+                np.savez(nd / f"frptcorr_{tag}.npz", ptb=ptb, etab=etab,
+                         binned=binned, berr=berr, ml=ml, mlsd=mlsd,
+                         official=(official if official is not None
+                                   else np.full_like(binned, np.nan)),
+                         title=title, etalab="|#eta|")
             plot_vs_eta(ptb, etab, binned, berr, ml, mlsd, official, title,
-                        outdir / f"FR_vs_eta_{tag}.png")
-            plot_maps(ptb, etab, binned, ml, title, outdir / f"FR_map_{tag}.png")
+                        outdir / f"FR_vs_eta_{tag}.png", etalab)
+            plot_maps(ptb, etab, binned, ml, title,
+                      outdir / f"FR_map_{tag}.png", etalab)
             if era == "ALL":
                 plot_ff_surface(ff, cols, idx_te,
                                 f"{args.sample} — learned fake rate $f(x)$",
-                                outdir / f"FF_surface_{tag}.png")
+                                outdir / f"FF_surface_{tag}.png", axes, etalab)
 
         rows = []
         for iy in range(len(etab) - 1):

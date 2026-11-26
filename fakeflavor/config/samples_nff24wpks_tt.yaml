@@ -1,0 +1,33 @@
+# 2024 (NanoAODv15) ID case 2, the analysis-note production (2026-11-26) -- the v15 fake analyzer (SKNano 2.0,
+# siunkim_Analyzers/fake.cc with the 17 flavour-BDT branches), `--userflags MakeTree,MatchWP,KS`, output
+# $SKNANO_OUTPUT/fake/MakeTree_MatchWP_KS/2024/<alias>.root. Same rows and columns as the 2026-11-16 production
+# (tag nff24wp), plus those branches. The files are RNTuples, which uproot cannot read:
+#   V15_FLAGS=MatchWP_KS V15_TAG=nff24wpks python neuralff/context/session_2026-11/v15_to_ttree.py   (container)
+# rewrites the "mu" dataset as a TTree, unchanged, into fakeflavor/data/v15_ttree/2024_nff24wpks/.
+#   loose: POG Medium + |dZ| < 0.1 + TkRelIso < 0.4 + |SIP3D| < 5 + miniIso < 0.4 | tight: + |SIP3D| < 3, miniIso < 0.1
+# isPrompt = genPartFlav in {1, 15}. Model config: neuralff/config/nff3_wp.yaml (era = 2024 only).
+# ntuple_root is relative: run the skim from the repository root.
+
+ntuple_root: fakeflavor/data/v15_ttree
+
+eras:
+  - "2024"
+
+tag: nff24wpks
+
+tree: mu
+stitch:
+  pt_col: mu_conept
+  paths:
+    - {name: Mu8,  pass: pass_mu8,  weight: w_mu8, upto: 30.0}
+    - {name: Mu17, pass: pass_mu17, weight: w_mu17}
+
+#   tt only, into the same out dir as QCD (so the QCD parquet is never re-written):
+#   $V -m fakeflavor.skim --config fakeflavor/config/samples_nff24wpks_tt.yaml \
+#       --out fakeflavor/data/ntuples_nff24wpks --keep-all-flavors
+
+mc:
+  TTLJ:
+    glob: "TTLJ_powheg.root"     # private CRAB production only (path_glob in the 2024 sample DB)
+
+data: {}

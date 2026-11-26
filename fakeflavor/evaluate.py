@@ -39,7 +39,8 @@ import xgboost as xgb
 from sklearn.metrics import confusion_matrix, roc_auc_score, roc_curve
 
 from .features import CLASSES, N_CLASSES
-from .train import FLAVOR_SLICE, build_labels, build_weights, cell_mask
+from .train import (FLAVOR_SLICE, SUBSET_TARGETS, build_labels, build_weights,
+                    cell_mask)
 from src.utils import get_logger, load_yaml
 
 log = get_logger("fakeflavor.evaluate")
@@ -135,7 +136,8 @@ def cell_auc(y, proba, w, conept, abseta, ptbins, etabins,
                      "  ".join(cells), int(m.sum()))
 
 
-def leakage_check(y, proba, w, is_tight, out_dir: Path) -> None:
+def leakage_check(y, proba, w, is_tight, out_dir: Path,
+                  classes: dict | None = None) -> None:
     """FR vs predicted-flavor probability, within each TRUE flavor.
 
     Why this matters: `mu_miniiso`, `mu_sip3d`, `mu_tkreliso` and `mu_conept`
@@ -148,12 +150,20 @@ def leakage_check(y, proba, w, is_tight, out_dir: Path) -> None:
 
     If it is not flat, retrain with the WP-defining variables removed and
     compare — the difference is the size of the bias.
+
+    `classes` defaults to the four flavors. A `bvsc` model passes {0: b, 1: c}
+    so the figure has the two panels its rows can fill rather than two more
+    that are empty by construction.
     """
+    classes = CLASSES if classes is None else classes
+    ncl = len(classes)
     log.info("--- leakage diagnostic: FR vs predicted p(true class), per true flavor")
     edges = np.linspace(0.0, 1.0, 11)
     centers = 0.5 * (edges[:-1] + edges[1:])
-    fig, axes = plt.subplots(1, N_CLASSES, figsize=(4 * N_CLASSES, 3.5), sharey=True)
-    for c, name in CLASSES.items():
+    fig, axes = plt.subplots(1, ncl, figsize=(4 * ncl, 3.5), sharey=True,
+                             squeeze=False)
+    axes = axes[0]
+    for c, name in classes.items():
         ax = axes[c]
         m = y == c
         if m.sum() < 100:
@@ -247,8 +257,13 @@ def main() -> None:
 
     # The row filters train.py applied before splitting, replayed in the same
     # order — otherwise the saved test indices point at the wrong rows.
-    if target == "genflavor":
+    if target in SUBSET_TARGETS:
+        # genflavor drops the rows with no gen jet; bvsc drops true uds and g.
+        # Same order and same predicate as train.py, or split.npz would index
+        # the wrong rows.
         keep = np.isin(y, list(classes))
+        log.info("Replaying the %s row subset: %d/%d rows", target,
+                 int(keep.sum()), len(y))
         X, y, w, conept, abseta, is_tight = (a[keep] for a in
                                              (X, y, w, conept, abseta, is_tight))
     if flavor_slice != "all":
@@ -384,8 +399,8 @@ def main() -> None:
     # 6. leakage. Defined against a TRUE FLAVOR — it asks whether the predicted
     # flavor probability carries tightness information at fixed flavor — so it
     # is meaningless for the origin and tight targets and is skipped there.
-    if target in ("flavor", "genflavor"):
-        leakage_check(y, proba, w, is_tight, out_dir)
+    if target in ("flavor", "genflavor", "bvsc"):
+        leakage_check(y, proba, w, is_tight, out_dir, classes)
 
     log.info("Plots written to %s", out_dir)
 

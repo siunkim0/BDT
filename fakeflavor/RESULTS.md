@@ -65,12 +65,21 @@ self-describing. AUCs are **class-balanced one-vs-rest on the test split**.
 | **`flavor_slim_ttlj_v3`** | 32 | **TTLJ** | 64/16/20 | .8267 | .7035 | .7149 | .7485 | **0.74838** | 83 |
 | **`flavor_noml_ttlj_v3`** | 75 | **TTLJ** | 64/16/20 | .8359 | .7154 | .7148 | .7693 | **0.75885** | 93 |
 | **`flavor_full_ttlj_v3`** | 85 | **TTLJ** | 64/16/20 | .8903 | .7835 | .7852 | .7734 | **0.80811** | 105 |
+| `flavor_ks78_qcd_r3` | 78 | QCD, **Run 3** | 64/16/20 | .8787 | .8064 | .7760 | .7810 | 0.81055 | 506 |
+| `flavor_ks78_ttlj_r3` | 78 | TTLJ, **Run 3** | 64/16/20 | .8895 | .7592 | .7680 | .7689 | 0.79639 | 60 |
+| `flavor_ks78_qcd_r3wp` | 78 | QCD, Run 3, \|SIP3D\|<5 | 64/16/20 | .8678 | .7963 | .7670 | .7697 | 0.80020 | 735 |
+| `flavor_ks78_ttlj_r3wp` | 78 | TTLJ, Run 3, \|SIP3D\|<5 | 64/16/20 | .8791 | .7685 | .7580 | .7869 | 0.79812 | 61 |
+| `flavor_ks78_qcd_r2wp` | 78 | QCD, Run 2, \|SIP3D\|<5 | 64/16/20 | .8727 | .8018 | .7711 | .7763 | 0.80548 | 534 |
+| `flavor_ks78_ttlj_r2wp` | 78 | TTLJ, Run 2, \|SIP3D\|<5 | 64/16/20 | .8814 | .7893 | .7752 | .7622 | 0.80203 | 86 |
+| `flavor_ks76_qcd_r24wp` | 76 | QCD, **2024**, \|SIP3D\|<5 | 64/16/20 | .8765 | .8016 | .7789 | .7896 | 0.81165 | 207 |
+| `flavor_ks76_ttlj_r24wp` | 76 | TTLJ, **2024**, \|SIP3D\|<5 | 64/16/20 | .8731 | .7803 | .7098 | .7367 | 0.77497 | 54 |
 
 The six `_v3` models are the **current headline set** — three on QCD, three on
 ttbar, all without `mu_pogTight` (§12). `_v2` is the same thing with
 `mu_pogTight` still in, kept as the before/after pair; `_paper` is the 50/25/25
-experiment. The 15 `origin_*` models are in §14, not this table — they are a
-different target and their AUC is a single binary number, not four.
+experiment. The 15 `origin_*` models are in §14 and the five `bvsc_*` models in
+§16, not this table — they are different targets and their AUC is a single
+binary number, not four.
 
 Feature sets are defined in `features.py`: `full` (85) ⊃ `noml` (75) ⊃ `slim`
 (32), plus `notag` (68), `nowp` (69), `direct` (64), `direct_map` (2) and
@@ -276,6 +285,8 @@ runs, shape geometry) and the PDFs were rendered page-by-page with `pymupdf`.
 | `qcd_v2/` | 48 | three arms at 64/16/20 + input appendix |
 | **`flavor_v3/`** | **46 / 46 / 64** | **current: three decks in the qcd_v2 format — QCD, ttbar, QCD-vs-ttbar (§12-14)** |
 | **`origin_cells/`** | **184** | **current: QCD-vs-ttbar one FR cell at a time (§15). The full body block runs for both global arms and all 24 (flavour, cell) pairs, which is most of the page count. Built by `flavor_v3/deck_figs.py` + `make_decks.py`, lands here** |
+| **`flavor_ks78/`** | **98** | **current: the 4-class model on the 78 KS-scan features, QCD and TT, Run 3 (§17). Body block once per sample + 78-slide two-up input appendix. Built by its own `deck_figs.py` + `make_deck.py`, which import the `flavor_v3` figure and renderer functions** |
+| **`bvsc/`** | **— (figures only)** | **current: b against c, binary, in QCD (§16). Same figure family as the `_v3` decks, body block once per arm, built by `flavor_v3/deck_figs.py bvsc`. No `.pptx` was made; `input_order.json` is written so one can be** |
 
 Per-model plots moved out of the flat `plots/` directory on 2026-08-09: one
 directory per model, `<run>/models/<model>/{roc,confusion,importance,scores,
@@ -744,3 +755,181 @@ The conePt/|eta|-only `direct_map` arm these replaced is still measured and
 still on record — 0.537–0.594 on b in these coarse cells against 0.486–0.551 in
 the narrow analysis bins — in `plots/origin_cells/runA.log` and `eval.log`. It
 is simply no longer on a slide.
+
+---
+
+## 16. **NEW** — b against c on its own: the information is there, in one number
+
+**2026-09-12.** `plots/bvsc/`, five models, ~6 min on ai-tamsa1.
+
+§3's mean-of-four AUC hides which boundary is limiting. Only one of them still
+has room: uds-vs-g is at its ceiling (0.693 binary against 0.670 for the single
+best feature, §7), while b-vs-c is not. This section measures b-vs-c alone, on
+QCD MuEnriched, with true uds and g dropped **before** weighting and before the
+split so the class balance, the 0.999 clip and the 64/16/20 are all computed
+inside the b+c population. New target `--target bvsc`; new config
+`config/bvsc.yaml`, which differs from `train.yaml` in exactly one `bdt:` key
+(`eval_metric: logloss`).
+
+AUC for c against b, class-balanced on the held-out test split (430,376 rows;
+all five arms share one split, checked):
+
+| model | feat | AUC | mean cell AUC | cell range | best iter |
+|---|---|---|---|---|---|
+| **`bvsc_full_qcd`** | 85 | **0.8450** | 0.8450 | .748 – .923 | 959 |
+| *`bvsc_nowp_qcd`* | *69* | *0.8353* | *0.8358* | *.737 – .923* | *999* |
+| `bvsc_notag_qcd` | 68 | 0.8285 | 0.8284 | .733 – .910 | 997 |
+| `bvsc_noml_qcd` | 75 | 0.8020 | 0.7974 | .708 – .869 | 997 |
+| `bvsc_slim_qcd` | 32 | 0.7864 | 0.7812 | .689 – .860 | 998 |
+
+Single variables, scored one at a time on the same rows with the same
+weighting (all 85; `plots/bvsc/figs/single_var_auc.json`): `jet_deepjet_cvb`
+**0.7789**, `jet_deepjet_b` 0.7511, `jet_deepjet_cvl` 0.6738, `sv_masssum`
+0.6491, `sv_mass` 0.6490.
+
+**1. Without a tagger, 32 variables only draw level with `jet_deepjet_cvb`.**
+slim/32 is 0.7864 against 0.7789 for that one number — **+0.008**. The full
+85 beat it by +0.066, so the BDT does add something, but it adds it *on top of*
+the tagger rather than replacing it. Anyone proposing a tagger-free flavour
+handle should read this line first.
+
+**2. The separation is flavour, not the tight-WP leak — and that needed the
+control to say.** The leakage diagnostic is violently non-flat on every arm
+(χ²/ndf 26,043/9 on slim, 8,552/9 on with-ML), as it is for every 4-class model
+in §3, because all of them contain `mu_conept`, the isolations, the IP
+significances and the three lepton MVAs. `nowp` removes all sixteen and scores
+**0.8353, −0.0097** against with-ML. So the diagnostic is honest and the
+flavour-weighted-FR route stays dead for §7's reason, but the discrimination
+itself is not bought from tightness. Note this is the *opposite* of the
+`tight`-target situation, where a WP variable is fatal by construction.
+
+**3. For this boundary the lepton MVAs beat the raw vertex.** `notag` (muon
+MVAs kept, SV block dropped) 0.8285 against `noml` (SV block kept, muon MVAs
+dropped) 0.8020 — **+0.0265** to the MVAs. That re-reads the 4-class gain
+rankings, where `sv_masssum` is rank 1 by a factor of five: it is rank 1 *among
+what is left*, not the strongest handle available. §15.1's lesson applies here
+too — an ablation removes a column, not the information.
+
+**4. It survives every fake-rate cell and is weakest where the fakes are.**
+With-ML runs 0.748 → 0.923 across the 21 cells, rising monotonically with
+conePt and falling with |eta|; the floor is `[10,12) × [1.6,2.4)` and the
+ceiling `[50,100) × [0,0.9)`. The b/c question is hardest exactly in the
+low-conePt bins the fake background lives in, which is the same place the
+matrix-method closure fails on c.
+
+**What this does and does not settle for the fake-rate work.** It settles that
+the b/c information exists and where it sits: in `jet_deepjet_cvb`, plus about
++0.066 of context around it. It does **not** touch the live problem, which is
+transfer, not information — `neuralff/RESULTS.md` §4p measured
+`jet_deepjet_cvl`'s F-transfer to wobble 18% where the population is against 3%
+for `p_T^rel` at identical AUC, and every c-tagger arm added to the neural fake
+factor made the closure worse. High AUC in QCD and a flat transfer to the
+target are different properties; this run measures only the first.
+
+Three smaller things worth not re-deriving:
+
+- **1000 boosting rounds is not a limit, and it was checked.** Four of the five
+  arms stopped at 997–999, i.e. against the budget rather than on the
+  validation metric, which normally means the fit is truncated. Re-running slim
+  and full at `n_estimators: 4000` gave best iterations 1422 and 959 and AUC
+  0.7865 / 0.8450 — worth **+0.0001** on slim and nothing on full.
+- **`sv_mass` is 65.9% NaN and still scores 0.6490**, the same as `sv_masssum`
+  (which the skim writes as 0, not NaN, so it is 0% NaN). Most of the SV
+  block's single-variable power is "is there a vertex at all" — the same
+  observation that caps the neural arms, where 89% of c-flavour fakes have no
+  reconstructed SV.
+- **`--target bvsc` generalised two shared code paths**, so this is not a
+  one-off: `train.py::SUBSET_TARGETS` now names the targets whose label column
+  carries codes outside their own class list (`genflavor`'s −1, `bvsc`'s 2 and
+  3), and `evaluate.py::leakage_check` takes the model's own class list instead
+  of assuming four.
+
+Not done: the ttbar twin (`--ntuples .../TTLJ.parquet`, five more trainings,
+and the sample-universality question §13 asked of the 4-class model), and no
+`.pptx`. `plots/bvsc/README.md` has the full run record.
+
+## 17. **NEW** — the 4-class model on the KS-scan features, QCD and TT, Run 3
+
+Run of **2026-11-07**, `plots/flavor_ks78/` (README there has the full record).
+The feature list is the x axis of the bin-by-bin QCD-vs-TTLJ SIP3D KS scan,
+`hi/track/Tools/plots/v22_Run2/ks_binbybin_QCDvsTTLJ_2022EE/incl/` (81 variables,
+`fakesel_overlay.py::SIP3DX_VARS`), **minus MiniIso / MiniIsoChg / MiniIsoNeu → 78**,
+no `mu_sip3d`. Feature set `ks78` in `features.py` — not a subset of
+`FEATURES_FULL`: it carries signed `mu_eta` / `jet_eta`, `mu_phi`, MC-truth
+`ev_nTrueInt` and two derived columns, `mu_ip3derr = |IP3D|/|SIP3D|` and
+`mu_invip3derr = |SIP3D|/|IP3D|`. The SIP3D / miniIso proxies (IP3D with
+IP3DErr, ConePt with MuPt, MvaTTH) were **kept by decision**.
+
+Population: Run 3 `nff` (`ntuples_nff3`), fake muons, flavour 0–3, away jet 40,
+**MET < 25 & MT < 25 applied offline** → `data/ntuples_nff3_ks/` (QCD 2,354,872
+rows, TT 60,344; TT uds / g = 552 / 465). Its 2022EE slice reproduces the KS
+`h2.root` weighted totals (TT exact, QCD 7e-5). `jet_qgl` and `jet_puIdDisc` are
+**100% NaN in Run 3** (PUPPI jets), so 76 inputs are live. `train.yaml` unchanged.
+
+| model | b | c | uds | g | mean | best iter |
+|---|---|---|---|---|---|---|
+| `flavor_ks78_qcd_r3` | 0.8787 | 0.8064 | 0.7760 | 0.7810 | **0.8105** | 506 |
+| `flavor_ks78_ttlj_r3` | 0.8895 | 0.7592 | 0.7680 | 0.7689 | **0.7964** | 60 |
+
+Class-balanced one-vs-rest AUC on the test split. For reference only (other era,
+other set), the Run 2 `_v3` with-ML 85 arm is 0.8104 (QCD) / 0.8081 (TT).
+
+- **The same four lead in both samples:** `jet_deepjet_b`, `mu_softMva`,
+  `jet_deepjet_cvl`, `jet_deepjet_cvb`. They carry 55% (QCD) and 31% (TT) of
+  `total_gain`, and they stay the top four whether you rank by `gain` or
+  `total_gain`. The flavour information in this list is mostly the ML outputs'.
+- QCD then has `jet_nmuons`, `sv_masssum`, `mu_ip3d`, `mu_pfiso04`, `mu_conept`.
+  TT has `mu_mvaTTH` (#3), `mu_pfiso03_chg`, `mu_ip3d`, `jet_nmuons`, `jet_area`.
+  14 of the 25 top-ranked features are shared. TT ranks event-level variables
+  higher (`ev_awayjet_dphi`, `ev_ht`, `ev_njet25`, `ev_njet60` in its top 20).
+  `sv_masssum` is #6 in QCD and #54 in TT.
+- TT is statistics-limited: it stopped at round 60, so read its ranks below
+  about 15 as noise.
+
+**The \|SIP3D\| < 5 rerun** (`plots/flavor_ks78_sip5/`, same day). It uses the MatchWP
+production `ntuples_nff3wp`, which is loose \|SIP3D\| < 5 & miniIso < 0.4 and
+post-loader-fix. A production rather than an offline cut, because fake.cc keeps
+exactly one loose muon. Mean AUC is QCD 0.8002 (−0.0103) and TT 0.7981 (+0.0017).
+The QCD ranking barely moves: the same top four, then `jet_nmuons`, `sv_masssum`,
+`mu_ip3d`. TT is `jet_deepjet_b`, `mu_mvaTTH`, `jet_deepjet_cvl`, `mu_softMva`,
+then `sv_n` at #5. TT stopped at round 61, so its ordering below the top few is noise.
+
+**Run 2 twin of the \|SIP3D\| < 5 run** (2026-11-09, same folder, `_run2` suffix). It
+uses `ntuples_nff2wp`, the Run 2 MatchWP production with the identical loose
+WP \|SIP3D\| < 5 & miniIso < 0.4. Mean AUC is QCD 0.8055 and TT 0.8020. All 78 inputs
+are live here, since QGL and PU-ID exist for Run 2 CHS jets. The QCD top six are
+the same features in the same order as Run 3. In TT, `sv_masssum` climbs to #3
+(it is #28 in Run 3 TT), and TT still stops early (round 86).
+
+
+## 18. The 4-class model on the KS-scan features, 2024 (NanoAODv15), 2026-11-26
+
+The input to the analysis note's FlavGain figure
+(`hi/track/Tools/plots/v22_Run2/deck/6_FlavGain_transfer/FlavGain_vs_invCvM_2024.pdf`).
+
+- **Features: 76, set `ks76`** (ks78 minus `mu_mvaTTH` and `jet_qgl`, which NanoAODv15 does not carry).
+  `jet_puIdDisc` is all-NaN, as in Run 3 (PUPPI jets have no PU ID), so 75 are live and its gain is 0.
+- **Production.** The v15 `fake` analyzer, `--userflags MakeTree,MatchWP,KS` (2026-11-26), writes the 17 ks78
+  branches the 2026-11-16 production lacked.
+  - Checked with `neuralfr/tools/check_production_equiv.py`: 15/15 samples have the same rows and all 98 old
+    columns byte-identical.
+  - The skimmed parquets (`ntuples_nff24wpks`) equal `ntuples_nff24wp` in all 103 old columns.
+- **Population.** `prep_ks.py ntuples_nff24wpks ntuples_nff24wpks_ks`: fakes, flavour 0–3, MET < 25 & MT < 25.
+  - QCD: 1,044,431 rows (b 713,125, c 262,234, uds 33,330, g 35,742).
+  - TT: 59,857 rows (53,901 / 5,039 / 578 / 339).
+- **Training.** `train.yaml` unchanged (64/16/20 by event, class-balanced).
+
+| model | b | c | uds | g | mean | best iter |
+|---|---|---|---|---|---|---|
+| `flavor_ks76_qcd_r24wp` | .8765 | .8016 | .7789 | .7896 | 0.81165 | 207 |
+| `flavor_ks76_ttlj_r24wp` | .8731 | .7803 | .7098 | .7367 | 0.77497 | 54 |
+
+- **Top 5 by gain:**
+  - QCD: `jet_deepjet_b`, `mu_softMva`, `jet_deepjet_cvb`, `jet_deepjet_cvl`, `mu_pfiso04`.
+  - TT: `jet_deepjet_b`, `jet_deepjet_cvl`, `mu_softMva`, `jet_area`, `mu_jetNDauCharged`.
+  - The DeepJet b/CvB/CvL scores and `mu_softMva` lead, as in Run 3 (§17).
+- **TT stops at round 54 on ~60k rows**, so its gain ranks below about 10 are noise (Run 3: round 61).
+- **FlavGain vs 1/⟨CvM⟩, 2024, QCD model, upper-right quadrant** (above the median of both): `jet_deepjet_b`,
+  `jet_deepjet_cvb`, `jet_deepjet_cvl`, `mu_pfiso04`, `jet_muEF`, `sv_masssum`, `sv_pangle`, `sv_mass`,
+  `mu_tkreliso`, `jet_chHEF`, `ev_awayjet_pt`, `mu_segmentComp`, `jet_muonSubtr`, `ev_awayjet_dphi`,
+  `mu_dxysig`, … (18 in all; the full list is on page 3 of the PDF).
