@@ -2961,6 +2961,9 @@ ARM_COLORS = {
     "neural SV+CvB":   "#148f77",    # teal     -- sv1cvb
     "neural SV+CvL":   "#e67e22",    # light orange -- sv1cvl
     "neural SV+b":     "#5dade2",    # sky blue -- sv1b
+    # sv1n = sv1 + mu_jetNDauCharged (2026-12-01, plots/idcase/run2024_case2_full_sv1n). Validated all-pairs against
+    # binned red + neural deep blue + neural SV blue
+    "neural SV+Nch":   "#ca6f1e",    # orange
     # the DATA-trained arms (2026-10-28, plots/data_val). sv3 keeps its gold; sv1
     # is the same blue it has as "neural SV" above; the phi twins get hues of
     # their own because a hue in this palette means a feature set

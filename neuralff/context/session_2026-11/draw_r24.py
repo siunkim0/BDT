@@ -14,18 +14,19 @@ def run(*a):
 
 
 B, RR = "neuralff/plots/idcase", ["--ratio-range", "0.5,1.5"]
+T = os.environ.get("R24TAG", "")   # "" = MakeTree_MatchWP_KS; e8 = MakeTree_MatchWP_KS_ElSIP8 (veto electron |SIP3D| < 8); mr, mra, e8mr, e8mra: see dump_idcase.py
 # (npz, out, arms, summary extras, the observables of the second summary)
 jobs = []
 for reg in ("qcd1L", "tt1L", "DY1L"):
-    jobs.append((f"{B}/run2024_case2_full/{reg}/2024.npz", f"{B}/run2024_case2_full/{reg}/2024", reg,
+    jobs.append((f"{B}/run2024{T}_case2_full/{reg}/2024.npz", f"{B}/run2024{T}_case2_full/{reg}/2024", reg,
                  "flat,neural", [], "mu_pt,mu_conept,mu_eta"))
-    jobs.append((f"{B}/run2024_case2_full/paper5/{reg}/2024.npz", f"{B}/run2024_case2_full/paper5/{reg}/2024", reg,
+    jobs.append((f"{B}/run2024{T}_case2_full/paper5/{reg}/2024.npz", f"{B}/run2024{T}_case2_full/paper5/{reg}/2024", reg,
                  "flat,sv3,paper5", ["--legend-arms"], "mu_conept,mu_pt,mu_eta,ev_met,ev_njet40,ev_mt"))
-jobs.append((f"{B}/_raw/r24_sv1/tt1L/2024.npz", f"{B}/run2024_case2_full_sv1/tt1L/2024", "tt1L",
+jobs.append((f"{B}/_raw/r24{T}_sv1/tt1L/2024.npz", f"{B}/run2024{T}_case2_full_sv1/tt1L/2024", "tt1L",
              "flat,sv3,sv1", ["--legend-arms"], "mu_pt,mu_conept,mu_eta"))
 for npz, out, reg, arms, extra, vars2 in jobs:
     rr = RR if reg == "tt1L" else []
-    run("--draw-cms", "--simulation", "--only-arms", arms, *rr, "--npz", npz, "--out", out)
+    run("--draw-cms", "--simulation", "--prescaled", "--only-arms", arms, *rr, "--npz", npz, "--out", out)
     run("--summary", *extra, "--only-arms", arms, *rr, "--npz", npz, "--out", out)
     run("--summary", *extra, "--only-arms", arms, "--only-vars", vars2, *rr, "--npz", npz, "--out", out)
 print("DRAW_DONE")

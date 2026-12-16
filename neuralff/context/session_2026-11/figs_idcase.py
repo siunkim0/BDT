@@ -37,6 +37,7 @@ R = "neuralff/plots/idcase/_raw"
 KEEP_PT = {"flat": "flat", "sv3": "neural", "sv3pt": "neural (pT)"}
 KEEP_SD = {"flat": "flat", "sv3": "neural", "sv3sdxy": "neural+sigma_dxy"}
 KEEP_NC = {"flat": "flat", "sv1": "neural SV", "sv3": "neural"}
+KEEP_NH = {"flat": "flat", "sv1": "neural SV", "sv1n": "neural SV+Nch", "sv3": "neural"}
 KEEP_EV = {"flat": "flat", "sv3": "neural", "sv3h": "neural+HT", "sv3nj": "neural+nJet", "sv3hnj": "neural+HT+nJet"}
 KEEP_PR = {"flat": "flat", "sv3": "neural", "sv3p": "neural+pTrel(μ)"}
 KEEP_DY = {"flat": "flat", "sv3": "neural", "sv1": "neural (DY arm)"}
@@ -421,6 +422,24 @@ CASES["run2024_case2_full_sv1"] = dict(
     src={r: f"{R}/r24_sv1/{r}/2024.npz" for r in ("qcd1L", "tt1L", "DY1L")},
     run="2024", dir="run2024_case2_full_sv1", bare=True, keep=KEEP_NC, no_bkgcc=True,
     wp=CASES["run2024_case2_full"]["wp"])
+# 2026-12-01: sv1n (conePt, |eta|, SV mass, mu_jetNDauCharged) beside sv1 and sv3
+CASES["run2024_case2_full_sv1n"] = dict(
+    src={r: f"{R}/r24_sv1n/{r}/2024.npz" for r in ("qcd1L", "tt1L", "DY1L")},
+    run="2024", dir="run2024_case2_full_sv1n", bare=True, keep=KEEP_NH, no_bkgcc=True,
+    wp=CASES["run2024_case2_full"]["wp"])
+# 2026-12-08: the MVA-based ID (dump_idcase.py r24pm_full), binned vs neural (sv3), the run2024_case2_full layout
+CASES["run2024_promptmva_full"] = dict(
+    src={r: f"{R}/r24pm_full/{r}/2024.npz" for r in ("qcd1L", "tt1L", "DY1L")},
+    run="2024", dir="run2024_promptmva_full", bare=True, keep=KEEP_BN, no_bkgcc=True,
+    wp="2024 (NanoAODv15) MVA-based ID \u2014 loose: POG Medium, |dZ| < 0.1, TkRelIso < 0.4, |dxy| < 0.05, SIP3D < 8, "
+       "miniIso < 0.4;  tight: the same with promptMVA > 0.85")
+# 2026-11-29: the same layout for the other 2024 productions / cuts (dump_idcase.py: e8, mr, mra)
+for _t in ("e8", "mr", "mra", "e8mr", "e8mra"):
+    for _k in ("run2024_case2_full", "run2024_case2_full_sv1"):
+        _e = _k.replace("run2024_", f"run2024{_t}_")
+        _w = {"mr": "  ·  MET < 25, M_T < 25 GeV", "mra": "  ·  QCD: MET < 25, M_T < 25 GeV"}.get(_t.replace("e8", ""), "")
+        CASES[_e] = dict(CASES[_k], src={r: v.replace("/r24_", f"/r24{_t}_") for r, v in CASES[_k]["src"].items()}, dir=_e,
+                         wp=CASES[_k]["wp"] + _w)
 KEEP = {"flat": "flat", "sv3": "neural"}
 PANELS = {}      # folder -> run -> [(region, title, rows)], for the Run 2 | Run 3 figure
 

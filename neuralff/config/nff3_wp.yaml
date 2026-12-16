@@ -515,6 +515,11 @@ feature_sets:
   sv1n30:
     numerical: [mu_conept, mu_abseta, ev_njet30, sv_masssum]
     categorical: [era]
+  # 2026-12-01: sv1 + the charged multiplicity of the muon's jet (Muon_jetNDauCharged) instead of jet_nconst.
+  # A Muon_ branch, so it exists for every muon: no missing values, no indicator
+  sv1n:
+    numerical: [mu_conept, mu_abseta, sv_masssum, mu_jetNDauCharged]
+    categorical: [era]
   # 2026-11-09: the c-vs-light tagger on the bare kinematic base, alone (sv0c = sv0 + CvL) and with the SV
   # mass (sv1c = sv1 + CvL) -- no nJet, no jet_nconst. Separates CvL's own AUC / clamp cost from sv1cj's
   sv0c:

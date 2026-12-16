@@ -355,6 +355,12 @@ JOBS = {
                   reg={"qcd1L": ["--ntuples", "fakeflavor/data/ntuples_nff24wpks/QCD_MuEnriched.parquet", "--split", "test"],
                        "tt1L": ["--ntuples", "fakeflavor/data/ntuples_nff24wpks/TTLJ.parquet"],
                        "DY1L": ["--ntuples", "fakeflavor/data/ntuples_nff24wpksdy/DY.parquet"]}),
+  # 2026-12-01: sv1n = sv1 + Muon_jetNDauCharged (model nff_qcd24wp_sv1n, --reg-lambda 0) beside sv3 and sv1
+  "r24_sv1n": dict(cfg="neuralff/config/nff3_wp.yaml", src="qcd24wp", arms="sv3,sv1,sv1n",
+                  q="fakeflavor/data/ntuples_nff24wpks/QCD_MuEnriched.parquet", label="2024",
+                  reg={"qcd1L": ["--ntuples", "fakeflavor/data/ntuples_nff24wpks/QCD_MuEnriched.parquet", "--split", "test"],
+                       "tt1L": ["--ntuples", "fakeflavor/data/ntuples_nff24wpks/TTLJ.parquet"],
+                       "DY1L": ["--ntuples", "fakeflavor/data/ntuples_nff24wpksdy/DY.parquet"]}),
   # gate: the case-2 DY3Lzr10 on the EXISTING closdywp trees (OpenJet,MatchWP of
   # 2026-09-14), flat only -- Observed and flat must equal r3_full's DY3Lzr10
   "r3_full_gate": dict(cfg="neuralff/config/nff3_wp.yaml", src="qcd3wp", arms="",
@@ -370,6 +376,21 @@ JOBS = {
                      "DY1Lhad": ["--ntuples", "fakeflavor/data/ntuples_nffj/DY.parquet",
                                  "--select", "leptonType <= -2"]}),
 }
+# 2026-11-29: the three 2024 jobs on the other 2024 parquets, with the models retrained on their QCD (train_split.sh).
+# job prefix -> (model source, QCD parquet tag, tt/DY parquet tag)
+#   e8  veto electron |SIP3D| < 8 (AN-25-154 Table 10; production ElSIP8)
+#   mr  + MET < 25, M_T < 25 on every sample;  mra  the cut on QCD only (the map and the training), tt and DY uncut
+#   pm  the MVA-based ID production (2026-12-08, MakeTree_PromptMVA): loose = Medium, |dZ|<0.1, TkRelIso<0.4, |dxy|<0.05,
+#       SIP3D<8, miniIso<0.4; tight = + promptMVA > 0.85
+for _t, (_src, _q, _app) in {"e8": ("qcd24e8", "nff24e8", "nff24e8"),
+                             "mr": ("qcd24mr", "nff24mr", "nff24mr"), "mra": ("qcd24mr", "nff24mr", "nff24wpks"),
+                             "e8mr": ("qcd24e8mr", "nff24e8mr", "nff24e8mr"), "e8mra": ("qcd24e8mr", "nff24e8mr", "nff24e8"),
+                             "pm": ("qcd24pm", "nff24pm", "nff24pm")}.items():
+    for _k in ("r24_full", "r24_paper5", "r24_sv1"):
+        _j = JOBS[_k]
+        JOBS[_k.replace("r24_", f"r24{_t}_")] = dict(
+            _j, src=_src, q=_j["q"].replace("nff24wpks", _q),
+            reg={r: [x.replace("nff24wpks", _q if r == "qcd1L" else _app) for x in a] for r, a in _j["reg"].items()})
 for case in (sys.argv[1:] or list(JOBS)):
     j = JOBS[case]
     for r, extra in j["reg"].items():
