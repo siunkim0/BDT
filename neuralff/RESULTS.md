@@ -5321,3 +5321,556 @@ were reproduced as `MakeTree_MatchWP_KS`.
 So the 2024 models, their splits and the 2024 closure numbers (tt 1L: flat 1.122, sv3 1.011; QCD 1L 1.002 / 1.001;
 DY 1L 0.949 / 1.006) stand unchanged on the new production.
 
+
+## 4aj. The Σm_SV transfer score over all muons: 22.4, not 50.1 (2026-11-27)
+
+The analysis note selects `sv_masssum` on the 2024 flavour-gain vs 1/<CvM> plane
+(`hi/track/Tools/plots/v22_Run2/deck/6_FlavGain_transfer/FlavGain_vs_invCvM_2024.pdf`), where it sits at
+1/<C> = 50.08. `transfer/fakesel_overlay.py` fills every SV variable only for `sv_n > 0` (SVCUT, line 218), so that
+score is computed on muons WITH a secondary vertex. Their QCD-vs-TTLJ SIP3D distributions are already close: the
+unbinned C is 0.0212 there against 0.0584 for all muons. The plane mixes that population effect into the
+SV variables' y values.
+
+Recomputed on `ntuples_nff24wpks` (MeasReg MET, MT < 25; loose nonprompt muons; QCD 1,092,951 / TTLJ 61,268 rows)
+with the `ks_binbybin.py` + `build_gain_score.py` definition (500 SIP3D bins in [0, 5), floor (1/Nq + 1/Nt)/6
+removed, bins with N_eff < 10 skipped, <C> weighted by Nq + Nt). Gate first: the numpy reimplementation reproduces
+the csv rows of `mu_conept` (14.80), `sv_n` (23.16) and `sv_masssum` with sv_n > 0 (50.08) to every printed digit.
+
+| definition (2024, MeasReg) | 1/<C> | unbinned C / <C> |
+|---|---|---|
+| `sv_masssum`, sv_n > 0 only (the plane) | 50.08 | 1.062 |
+| **`sv_masssum`, all muons; no-SV bin and jet-less bin apart** | **22.43** | **1.306** |
+| `sv_masssum`, all muons; no-SV and jet-less in one bin | 23.32 | 1.357 |
+| `sv_n`, all muons | 23.16 | 1.354 |
+| no-SV muons only (with a jet), unbinned | 17.82 | 1.000 |
+| median of the 75 plotted variables | 17.48 | 1.024 |
+
+- Weighted fractions: no SV QCD 0.709 / TTLJ 0.577; jet-less 0.042 / 0.016.
+- `sv_masssum` still passes (22.43 > 17.48) and stays the selected input, but its transfer is the SV / no-SV split
+  (= `sv_n`), not the vertex mass: within SV muons the mass lowers C by 6% (0.0212 -> 0.0200).
+- The no-SV muons, the majority, keep C = 0.056 (0.058 for all muons unbinned): `sv_masssum` leaves their SIP3D
+  difference in place. Its case is the flavour axis (gain 86.7), as §2b item 7b of the 2026-11 handover found for
+  Run 2 / Run 3.
+- The plane's gain median is 53.34 over the 75 plotted variables (53.12 if `jet_puIdDisc`, gain 0, is counted).
+- The other SV variables on the plane still carry SV-only scores; not recomputed.
+
+Drivers: `context/session_2026-11/svmass_transfer.py` (numbers, with the gate) and `svmass_transfer_plot.py`
+(`plots/idcase/svmass_transfer_2024.png`: the plane with the corrected point, per-bin C along Σm_SV, and the SIP3D
+shapes without and with an SV). Run both from the BDT root with the venv.
+
+## 4ak. 2024: a binned map with an SV split gets 90% of `sv1`'s gain, and the tt non-closure is the SIP3D half (2026-11-27)
+
+Binned maps measured on all QCD rows of `ntuples_nff24wpks` (as `closure_root` measures `flat`), applied with the
+same clamp and conePt clip, on the `nff_qcd24wp_sv1` QCD test split and on all TTLJ rows. The category maps are
+`data.py`'s COMPOSITE_AXES (category 0 = jet-less, conePt 10/12/14/100). Gate: `axis_c2d` reproduces the dumped
+`flat` closure exactly (QCD 1.0016, TTLJ 1.1218), and `isTight` == (miniIso < 0.1 and |SIP3D| < 3) in all rows of both.
+
+| map (tight label) | cells | QCD test R | TTLJ R |
+|---|---|---|---|
+| `axis_c2d` conePt x abs(eta) (= flat) | 21 | 1.0016 +- 0.0048 | 1.1218 +- 0.0029 |
+| `axis_cjet` + jet-less apart | 30 | 1.0015 +- 0.0049 | 1.1198 +- 0.0029 |
+| `axis_csv` + no SV / SV | 51 | 1.0017 +- 0.0049 | **1.0822 +- 0.0029** |
+| `axis_csvm` + SV mass <= 1.8 / > 1.8 | 72 | 1.0018 +- 0.0049 | 1.0841 +- 0.0029 |
+| `sv1` network (for reference) | - | 1.0130 +- 0.0051 | 1.0771 +- 0.0029 |
+
+- Paired on the same TTLJ muons (stat of the TTLJ muons only; no map stat, no seed spread): network - `axis_c2d`
+  -0.0448 +- 0.0006, network - `axis_csv` **-0.0052 +- 0.0004**, network - `axis_csvm` -0.0071 +- 0.0004.
+  The network alone reproduces 1.0771 (gate).
+- So the SV / no-SV split alone gives 0.040 of `sv1`'s 0.045, and the SV mass categories add nothing on top:
+  the same reading as §4aj from the transfer side.
+
+The tight label split in its two halves (each closed as the label on its own, same loose muons):
+
+| map | label | QCD test R | TTLJ R |
+|---|---|---|---|
+| `axis_c2d` | miniIso < 0.1 | 0.9972 +- 0.0050 | 1.0277 +- 0.0026 |
+| `axis_c2d` | abs(SIP3D) < 3 | 1.0061 +- 0.0045 | **1.2359 +- 0.0027** |
+| `axis_csvm` | miniIso < 0.1 | 0.9970 +- 0.0052 | 1.0194 +- 0.0027 |
+| `axis_csvm` | abs(SIP3D) < 3 | 1.0070 +- 0.0047 | 1.1858 +- 0.0027 |
+
+The 2024 tt non-closure is the SIP3D half (Run 2 / Run 3 found the same with truth-b, handover §2b item 2), and the
+SV categories remove only part of it (1.236 -> 1.186).
+
+Driver: `context/session_2026-11/binned_closure_2024.py [--paired]`, from the BDT root with the venv.
+
+## 4al. Jet-less muons by NanoAOD version, for the analysis note's appendix (2026-11-27)
+
+The Run 3 jet-less category (§4g, §4h) is a PUPPI effect of the 2022-2023 NanoAODv13 jets; the diagnosis and the
+CMSSW code reading are in `context/HANDOVER_2026-11.md` §2 and `context/JETLESS.md`. In CMSSW 13_0_X a charged
+candidate used in no vertex fit is weighted like a neutral below `PtMaxCharged` = 20 GeV, so a soft displaced
+heavy-flavour muon and its sibling decay tracks lose weight and the jet drops below the 15 GeV NanoAOD storage
+threshold. `UseFromPV2Recovery` (closest vertex in z is the PV and pT > 4 GeV -> weight 1; commit c41d3a7,
+2024-02-21, CMSSW 14_0_15+ and 15_x) is in the 2024 NanoAODv15 samples and not in 13_0_X.
+
+Fraction of fake muons with no jet within dR < 0.4, read from the json behind the two appendix figures
+(`plots/jetless/_data/`; the jetIdx tag agrees with the dR tag to <= 0.0012 in every bin):
+
+FR selection, case-2 loose WP (`jetless_vs_pt_wp_3era_rootbins.json`), QCD MuEnriched / TTLJ:
+
+| muon pT | 2017 v9 | 2022EE v13 | 2024 v15 |
+|---|---|---|---|
+| 10-11 GeV | 0.188 / 0.143 | 0.273 / 0.244 | 0.152 / 0.128 |
+| 19-20 GeV | 0.000 / 0.000 | 0.124 / 0.117 | 0.0014 / 0.0014 |
+| 20-21 GeV | 0.000 / 0.000 | 0.003 / 0.002 | 0.000 / 0.0001 |
+| 10-20 GeV | 0.062 / 0.033 | 0.185 / 0.157 | 0.048 / 0.029 |
+
+Loose without a SIP3D cut, miniIso < 0.4 (case 1, `jetless_vs_sip3d_ns3era_rootbins.json`), QCD / TTLJ:
+
+| SIP3D | 2017 v9 | 2022EE v13 | 2024 v15 |
+|---|---|---|---|
+| < 3 | 0.048 / 0.014 | 0.042 / 0.013 | 0.034 / 0.011 |
+| 3-5 | 0.044 / 0.014 | **0.366 / 0.166** | 0.041 / 0.014 |
+| 5-15 | 0.042 / 0.013 | **0.476 / 0.253** | 0.074 / 0.029 |
+
+With v15 the 2024 category is Run-2-like in both variables.
+
+## 4am. Figures 1-3 of the analysis note without the MET / M_T cut (2026-11-29)
+
+`MET < 25, M_T < 25` is the MeasReg of AN-25-154 Section 6.1.2, which it applies in data against prompt leptons. The
+note's figures 1-3 inherited it from `fakerate_flavor.py` and `fakesel_overlay.py`, while the closure map and the
+networks are measured without it. All numbers below: 2024 v15, `MakeTree_MatchWP_KS` (veto electron SIP3D < 6), case-2
+WP, nonprompt muons, away jet > 40. The cut keeps 26.4% (QCD) and **4.4% (TTLJ)** of the weight (rows 1,092,951 of
+5,931,309 and 61,268 of 1,361,812). Gates: with the cut on, the new `MEASREG` switch of `fakerate_flavor.py`
+reproduces the published `_map.json` exactly and the old flavour numbers to every printed digit.
+
+Map, |eta| slices in increasing order (without the cut it is the map of the closure test):
+
+| conePt | with the cut | without |
+|---|---|---|
+| 10-12 | 0.5321 / 0.5360 / 0.5445 | 0.5315 / 0.5393 / 0.5397 |
+| 50-100 (+ overflow) | 0.0844 / 0.1048 / 0.1438 | 0.0964 / 0.1118 / 0.1542 |
+
+Fake rate per source-jet flavour (`flavor`, QCD, all |eta|):
+
+| flavour | integrated, with / without | 10-12, with / without | >= 50, with / without |
+|---|---|---|---|
+| b | 0.3337 / 0.3231 +- 0.0006 | 0.5115 / 0.5142 +- 0.0016 | 0.0848 / 0.0923 +- 0.0010 |
+| c | 0.2722 / 0.2715 +- 0.0009 | 0.5032 / 0.5014 +- 0.0028 | 0.1290 / 0.1541 +- 0.0020 |
+| uds | 0.3719 / 0.3769 +- 0.0028 | 0.6195 / 0.6385 +- 0.0068 | 0.2232 / 0.2193 +- 0.0071 |
+| g | 0.3662 / 0.3655 +- 0.0029 | 0.6047 / 0.6016 +- 0.0062 | 0.2133 / 0.2233 +- 0.0156 |
+| jet-less | 0.5949 / 0.5855 +- 0.0029 | 0.6286 / 0.6215 +- 0.0030 | 0.4297 / 0.1803 +- 0.0602 |
+
+<|SIP3D|> without the cut: TTLJ is above QCD in every conePt bin of the figure below 143 GeV and in all 48 eta bins
+(with the cut: below 103 GeV and in all 48). 10-12 GeV: 2.060 +- 0.003 (QCD) against 2.301 +- 0.005 (TTLJ).
+
+Still with the cut: the flavour BDT (`prep_ks.py`), the CvM scores, the gain vs 1/<CvM> plane, and the 1D distributions.
+
+Draw: `MEASREG=0 NN_OUT=plots/wp_sip_dr_v15_nomet/QCD/2024/nn SCHEME=map1d [NNPASS=dump]`, `MEASREG=0 OUTROOT=wp_sip_v15_nomet`
+(`fakerate_flavor.py`); `MEASREG=0 VERSION=v22_2024_KS_nomet SIP3DX=1` (`fakesel_overlay.py`), then `TREEERA=2024_KS_nomet`
+(`corr2d_compare.py`).
+
+## 4an. The 2024 input selection without the MET / M_T cut: Σm_SV again, but N_const now passes too (2026-11-29)
+
+The flavour BDT, the CvM scores and the plane of §4am's last line, redone without `MET < 25, M_T < 25` on
+`MakeTree_MatchWP_KS` (veto electron SIP3D < 6). Rule fixed before the run, unchanged from the note: 76 candidates, same
+exclusion classes, above the medians of gain and 1/<C> over the 75 scored variables, largest gain among the admissible
+ones, Σm_SV judged by its all-muon score. No closure was used. Gates: the BDT retrained on the with-cut input gives best
+iteration 207 and AUC .8765 / .8016 / .7789 / .7896 again; the numpy scores equal the ROOT ones (16.61 / 30.49 / 72.72).
+
+| | with the cut | without |
+|---|---|---|
+| BDT rows QCD / TTLJ | 1,044,431 / 59,857 | 5,748,821 / 1,338,037 |
+| best iteration QCD / TTLJ | 207 / 54 | 399 / 251 |
+| median gain / median 1/<C> | 53.34 / 17.48 | 108.07 / 19.45 |
+| 1/C of all muons, unbinned | 17.2 | 19.6 |
+| Σm_SV gain | 86.7 | 289.2 |
+| Σm_SV 1/<C>, SV muons only / all muons | 50.08 / 22.43 | 72.72 / 29.31 |
+| `sv_n` 1/<C> | 23.16 | 30.49 |
+| `mu_conept` 1/<C> | 14.80 | 16.61 |
+| `jet_nconst` gain / 1/<C> | 61.2 / 17.30 (below) | 135.9 / 19.99 (above) |
+
+Admissible above both medians, by gain: QCD BDT `sv_masssum` 289.2, `sv_mass` 235.3, `jet_nconst` 135.9 (1/<C> 19.99),
+`mu_nStations` 134.4 (19.57). **TTLJ BDT: `jet_nconst` 128.4, `sv_dr_jet` 109.1, `sv_masssum` 105.3.** The earlier reason
+for the QCD BDT (noisy TTLJ gains on 59,857 rows) does not hold without the cut. `jet_nconst`'s margin on 1/<C> is 0.54
+and its score is within 0.4 of the unbinned one. Σm_SV on SV muons lowers C by 1.7% (0.0140 -> 0.0138); no-SV muons with
+a jet have C = 0.047.
+
+Files: `fakeflavor/data/ntuples_nff24wpks_ks_nomet`, `models/flavor_ks76_{qcd,ttlj}_r24wp_nomet`,
+`ks_cvm/gain_ks76_r24wp_nomet.json`, `ks_binbybin_QCDvsTTLJ_2024_KS_nomet_x2`, `FlavGain_vs_invCvM_2024_nomet.pdf`,
+`plots/idcase/svmass_transfer_2024_nomet.png`. Switches: `MEASREG=0` (`prep_ks.py`, `fakesel_overlay.py`,
+`svmass_transfer*.py`), `RUN=2024_nomet` (`build_gain_score.py`).
+
+## 4ao. The 2024 input selection with 74 candidates: same selected input (2026-11-29)
+
+§4an without `jet_ptrel` (the same quantity as `mu_jetPtRelv2`, computed by the analyzer) and without the all-NaN
+`jet_puIdDisc`; flavour BDTs retrained (`ks74`, `fakeflavor/RESULTS.md` §19). Rule unchanged, 1/<C> unchanged (it does not
+use the BDT), Σm_SV judged by its SV-muon score as in the note. No closure was used.
+
+| | 75 variables (§4an) | 74 |
+|---|---|---|
+| median gain / median 1/<C> | 108.07 / 19.45 | 110.86 / 19.45 |
+| Σm_SV gain (QCD BDT) | 289.2 | 471.9 |
+
+Admissible above both medians, by gain: QCD BDT `sv_masssum` 471.9, `sv_mass` 149.0, `mu_nStations` 134.5 (1/<C> 19.57),
+`jet_nconst` 129.8 (19.99). TTLJ BDT (median gain 90.3) `jet_nconst` 127.0, `sv_dr_jet` 119.3, `sv_masssum` 113.8. Excluded
+variables above both medians with a gain above Σm_SV: DeepJet b 2190.0, soft-muon MVA 1400.2, DeepJet CvL 737.3.
+
+Files: `models/flavor_ks74_{qcd,ttlj}_r24wp_nomet`, `ks_cvm/gain_ks74_r24wp_nomet.json`, `FlavGain_vs_invCvM_2024_nomet.pdf`
+and `flavgain_vs_invcvm.csv` (now 74; the 75-variable CSV is `flavgain_vs_invcvm_ks76.csv`).
+
+## 4ap. 2024 trilepton closure of `sv1` in the AN-25-154 mu-mu-mu signal region (2026-11-30)
+
+Analyzer: `closnff` ported to SKNano 2.0 (`siunkim_Analyzers`, inherits the muon and veto-electron selection of `fake`).
+Production `closnff/MatchWP_OpenJet/2024/TTLL_powheg` (TTto2L2Nu, private CRAB; runlog `2026_11_30_152430`): 470,123,263 of
+470,123,263 events, 0 event errors, 228,603 rows. Check before the submission: 387 muons of 300k events, isolation, SIP3D,
+Sigma m_SV, N_const and prompt flag against an independent read of the NanoAOD, 0 mismatches.
+
+Region (fixed before the closure was computed): 3 loose mu (ID case 2), 0 veto e, `HLT_Mu17_TrkIsoVVL_Mu8_TrkIsoVVL_DZ_Mass3p8`,
+pT > 20 / 10 / 10, |sum q| = 1, both OS pairs > 12 GeV (conePt), >= 2 jets (pT > 20), >= 1 b jet. AN: DeepJet medium; BTV has
+only UParTAK4 for 2024, so UParT medium (0.1272). Expected = signed product of f/(1-f) over the failing muons
+(`closure_root --trilepton`), map and network as in the 1L closure (`qcd24wp`, `nff3_wp.yaml`).
+
+| Observed | events SR / SB | sum w SR | `flat` | `sv1` |
+|---|---|---|---|---|
+| all three-tight events (first evaluation) | 17,735 / 78,240 | 406.74 +- 3.59 | 1.0832 +- 0.0116 | 1.0351 +- 0.0115 |
+| **with >= 1 nonprompt muon (`--truth-fake`)** | 17,105 / 78,240 | 392.29 +- 3.53 | **1.1231 +- 0.0122** | **1.0732 +- 0.0121** |
+
+- Paired difference `flat` - `sv1`: 0.0499 +- 0.0027 (stat of the sideband events). Single-muon tt: 1.1218 / 1.0771.
+- The 630 events (14.45, 3.7% of the nonprompt ones) that the second row drops have three muons with genPartFlav 1 or 15
+  (545 of them 1/1/1), median smallest dR(mu,mu) 0.97, softest muon rarely in a b jet (2.1% against 69.9%): not predicted by
+  the matrix method. The sideband has 6.69 of 1775.8 of this kind. The cut was added after the first evaluation; it raises R.
+- Flavour (share of Observed, `flat` / `sv1`): b 93.4% 1.126 +- 0.013 / 1.056 +- 0.012; c 1.5% 1.242 +- 0.110 / 1.335 +- 0.118;
+  jet-less 3.7% 0.935 +- 0.065 / 1.277 +- 0.091.
+- Rate chi2/ndf `flat` -> `sv1` (ndf 38): low mass 3.89 -> 1.66, high mass 3.62 -> 1.62, nonprompt pT 4.72 -> 2.27. Shape:
+  0.67 -> 0.60, 0.82 -> 0.73, 1.42 -> 1.22. Observed / Expected in 4 ranges of each variable: `flat` 0.87-0.92, `sv1` 0.91-0.96.
+
+Three more distributions of the same npz (added to the note on 2026-12-01, after the closure ratio was known):
+
+- Shape chi2/ndf `flat` / `sv1`: Z-candidate mass 0.55 / 0.55, m3l 0.76 / 0.70 (ndf 38), eta 1.64 / 1.67 (ndf 24, p 0.025 / 0.021).
+  Rate: 3.74 -> 1.61, 4.02 -> 1.83, 6.79 -> 3.42. Observed / Expected in 4 ranges: Z mass (10, 60, 80, 100, 200) `flat`
+  0.87-0.91, `sv1` 0.91-0.95; m3l (0, 100, 150, 200, 400) 0.86-0.92, 0.90-0.95; eta (1.2 wide) 0.88-0.90, 0.92-0.95.
+- eta: two of the 24 bins give half of the shape chi2 (`flat` 19.8 of 39.3, `sv1` 20.4 of 40.0), the other 22 bins 0.89 per bin:
+  -1.2..-1.0 Obs/Exp `sv1` 0.814 +- 0.042 and 0.8..1.0 1.117 +- 0.054 (pulls -2.7, +3.6). Single-muon tt, same bins: 0.959 +- 0.013,
+  0.931 +- 0.012 (mean 0.928), so the deviations are not seen there and the first has the other sign.
+- `nonprompt_pt` / `nonprompt_eta` are the conePt and eta of the muon outside the OS pair closest to 91.2 GeV (checked:
+  equal to mu{slot}_conept in every row). That muon is the nonprompt one in 44.2% of Observed (weighted), 40.5% of the sideband.
+- Outside Obs/Exp 0.5-1.5: nonprompt pT 170-175 GeV (`flat` 1.60 +- 0.37, `sv1` 1.94 +- 0.46); Z mass 165-170 GeV (`flat` 1.53 +- 0.93).
+
+Files: `plots/idcase/run2024_tt3L_sv1/{2024,2024_truthfake}.npz` and `2024/` (from the truth-fake npz).
+
+## 4aq. The transfer score as a requirement before the flavour ranking (2026-12-01)
+
+The user's order for Section 7 of the note: exclusions, then transfer score above the value without binning, then the flavour gain.
+This replaces the median (19.45) as the transfer threshold; it was set after the closure of `sv1` was known and does not change
+which variable leads the QCD-trained ranking. Inputs as §4ao (`ks_binbybin_QCDvsTTLJ_2024_KS_nomet_x2`, `ks74`), REF = 1/C of all
+loose nonprompt muons = 19.606 (`build_gain_score.py`, marginal of mu_pt in [10, 190)).
+
+| definition | pass |
+|---|---|
+| A: the scores of the note against 19.6 | 31 |
+| B: each against its own no-binning value (SV variables 70-71, jet variables 19.3) | 29 |
+| C: every variable on all loose nonprompt muons, muons without an SV / jet-less muons in bins of their own, against 19.6 | 31 |
+
+- A and C select the same 31 variables. B drops nine SV variables (`sv_mass`, `sv_ntracks`, `sv_dr_jet`, `sv_dlensig`, `sv_dxysig`,
+  `sv_ptratio`, `sv_pangle`, `sv_pt`, `sv_dr_mu`) and adds `ev_met`, `ev_mt`, `jet_area`, `jet_chEmEF`, `jet_nelectrons`,
+  `jet_nmuons`, `mu_segmentComp`, all within 0.3 of their own value.
+- All-muon scores of the 11 SV variables other than `sv_n` (30.49): 25.0 (`sv_dr_mu`) to 29.5 (`sv_chi2`), `sv_masssum` 29.31,
+  `sv_mass` 28.94. `jet_nconst` 19.92, `jet_mass` 19.79.
+- Admissible among the 31: `sv_n`, the 11 SV variables, `jet_nconst`, `jet_mass`, `mu_phi` (15). Excluded: 10 event, 4 MVA, 2 IP.
+- Size of the noise: `mu_phi` 19.65, `ev_nTrueInt` 19.66, `ev_nPV` 19.62, `ev_nPVsGood` 19.61, `ev_rho` 19.59. Poisson bootstrap (16)
+  of score - REF on the same sample: `mu_phi` +0.06 +- 0.01 (binning, not transfer), `ev_nPV` +0.04 +- 0.05, `jet_nconst` +0.40 +- 0.07,
+  `jet_mass` +0.26 +- 0.08, `mu_nStations` -0.01 +- 0.00, `sv_masssum` (all muons) +9.7 +- 0.2; REF itself +- 0.12.
+- Not passing although the network uses them: `mu_conept` 16.61, `mu_eta` 19.30.
+- Gain order of the admissible ones that pass: QCD `sv_masssum` 471.9, `sv_mass` 149.0, `jet_nconst` 129.8, `sv_pangle` 103.7, `jet_mass`
+  103.7; TT `jet_nconst` 127.0, `sv_dr_jet` 119.3, `sv_masssum` 113.8, `jet_mass` 85.9, `mu_phi` 79.2.
+
+Figures: `root_gain_{qcd,ttlj}_pass` of `build_gain_score.py ONLY=root` (the 15 admissible variables that pass).
+
+Section 7.5 of the note now uses this requirement (2026-12-01): not excluded, score above 19.6, largest gain in the QCD-trained BDT.
+Outcome unchanged, `sv_masssum`. Of the variables above the median gain, `mu_nStations` (19.57, admissible), `mu_pfiso04` (19.50) and `mu_tkreliso` (19.45) passed the median but not 19.6. The dashed
+lines of `root_plane` are the median gain 110.9 and 19.6.
+
+## 4ar. 2024 closure of `sv3` for the analysis note: single muon, QCD, and the three-muon signal region (2026-12-01)
+
+The note's inputs became conePt, abs(eta), Sigma m_SV, N_const on 2026-12-01 (`fakeflavor/RESULTS.md` §22), which is the `sv3`
+network of 2024 (`nff_qcd24wp_sv3`, unchanged since 2026-11-16; n_parameters 136,865, best epoch 50, val 0.5667, test 0.5659,
+AUC 0.7119, sum(w f) / sum(w tight) 1.0001, last epoch 65). Single-muon and QCD numbers are in the frozen
+`_raw/r24_sv1/{qcd1L,tt1L}/2024.npz`. The three-muon dump is new: region and cuts of §4ap unchanged, `--arms sv1,sv3`, CPU
+(`CUDA_VISIBLE_DEVICES=""`). Gate: its `flat` arrays equal the §4ap npz and its `sv1` arrays agree within 7e-9 (GPU: 8e-5).
+`context/session_2026-12/switch_sv3/note_numbers.py <sv1|sv3>` prints all numbers; its `sv1` output reproduces the note before
+the switch. The four-range edges of low mass, high mass and pT were not recorded in §4ap; they were fixed on `flat` / `sv1`
+before `sv3` was printed: (0, 40, 60, 80, 200), (0, 80, 100, 150, 200), (10, 20, 40, 60, 200).
+
+| region | `flat` | `sv1` | `sv3` |
+|---|---|---|---|
+| QCD test | 1.0016 +- 0.0048 | 1.0130 +- 0.0051 | 1.0013 +- 0.0051 |
+| tt 1L | 1.1218 +- 0.0029 | 1.0771 +- 0.0029 | 1.0110 +- 0.0028 |
+| tt 3mu, >= 1 nonprompt | 1.1231 +- 0.0122 | 1.0732 +- 0.0121 | **1.0080 +- 0.0127** |
+| tt 3mu, all three tight | 1.0832 +- 0.0116 | 1.0351 +- 0.0115 | 0.9722 +- 0.0122 |
+
+- Paired in 3mu: `flat` - `sv3` = 0.1151 +- 0.0058.
+- The inclusive tt ratio is a cancellation between flavours (Expected - Observed as % of Observed, tt 1L): b -1.87, c +2.24, jetless
+  +0.77, uds -0.15, pileup +0.11, g -0.01 (`flat`: b +11.69, c +1.61; `sv1`: b +5.22, c +2.43). Closure by flavour `sv3`: b 0.978,
+  c 1.307, uds 0.874, g 0.995, pileup 1.306, jetless 1.218. sum share x abs(R-1): `flat` 14.54, `sv1` 8.66, `sv3` 5.15 (tt); QCD
+  9.75 / 12.45 / **13.31**, so in QCD the sum gets worse (b 0.915, c 1.328). 3mu: b 0.983 +- 0.013, c 1.239 +- 0.122, jetless
+  1.266 +- 0.097.
+- New structure in tt 1L (shape chi2 of Obs/Exp, `flat` / `sv1` / `sv3`): conePt 1348 / 231 / **434** for 11 bins, N_jet40 18 / 35 /
+  **76** for 6 bins, MET 23 / 14 / 9 for 11 bins. `sv3` Obs/Exp: conePt 0.877 +- 0.007 (10-12), 0.980, 1.027, 1.007, 1.009, 1.020,
+  1.049, 1.051, 1.074 +- 0.012, 1.028, 0.940 +- 0.020 (> 100); N_jet 1.035 +- 0.007, 0.989, 0.983, 0.966, 0.939 +- 0.012, 0.957.
+- 3mu chi2/ndf rate / shape `sv3`: low mass 0.78 / 0.78, high mass 0.73 / 0.72, Z mass 0.68 / 0.67, m3l 0.74 / 0.72 (ndf 38), pT
+  1.36 / 1.36 (p 0.07), eta 1.44 / 1.41 (ndf 24, p 0.09). Obs/Exp in 4 ranges: `sv3` 0.964-1.035, `flat` 0.858-0.922.
+- No closure was used to choose the inputs, but the inputs were chosen after the 2024 tt 1L closure of `sv3` (§4ai) was known.
+
+Files: `plots/idcase/run2024_tt3L_sv3/{2024,2024_truthfake}.npz`. Not computed: the spread over training seeds.
+
+
+## 4as. Transfer score with mini-isolation in place of SIP3D: do the inputs pass? (2026-12-02)
+
+Question of the user: the inputs should also pass a transfer requirement on the second variable of the tight selection, I_mini.
+Same chain as the SIP3D score of the note (§4aq, definition A), with `YVAR=miniiso`: `fakesel_overlay.py` (`MEASREG=0
+VERSION=v22_2024_KS_nomet_x2 XNBMULT=2 FAKEONLY=1 SIP3DX=1`, y = I_mini in 600 bins over 0 to 0.6; loose muons have I_mini < 0.4),
+`ks_binbybin.py` (`H2TAG=2024_KS_nomet_x2`), `build_gain_score.py` (`RUN=2024_nomet YDEF=invcvm XB=_x2 ONLY=root`). Same muons as
+the SIP3D histograms: the x edges of all 87 common variables are identical and the weighted counts per x bin agree to 4e-15.
+Requirement: score above the score of all loose nonprompt muons without binning (marginal of mu_pt), as for SIP3D.
+
+| | REF | `sv_masssum` | `jet_nconst` | pass (of 74) | admissible that pass |
+|---|---|---|---|---|---|
+| SIP3D (note, reproduced) | 19.606 | 72.72 (+53.1) | 19.99 (+0.38) | 31 | 15 |
+| I_mini | 9.319 | **8.62 (-0.70 +- 0.07)** | **21.03 (+11.7 +- 0.2)** | 55 | 26 |
+
+- `jet_nconst` passes the I_mini requirement by far. `sv_masssum` fails: its score is below REF and below its own no-binning
+  value on the muons with an SV (8.91, -0.30 +- 0.01). Uncertainties: every (x, y) cell of both h2 fluctuated by its sqrt(sum w^2),
+  30 replicas (`boot.py`). On SIP3D the same method gives REF +- 0.19 and `jet_nconst` - REF +- 0.27 against +- 0.12 and +- 0.07 of
+  the event bootstrap of §4aq, because the mu_pt and variable histograms are fluctuated independently, so these are upper bounds.
+- All SV variables except `sv_dr_jet` (+0.27), `sv_n` (+1.13), `sv_dr_mu` (+1.79) and `sv_pt` (+7.34) fall below REF; `sv_mass` -0.71.
+- The highest I_mini scores are variables close to the definition of I_mini: `jet_rawpt` 80.2, `mu_conept` 69.0 (conePt contains
+  I_mini), `jet_pt` 61.9, `mu_pt` 25.4, then `jet_nconst` 21.0, `jet_mass` 18.3. `mu_eta` 9.62 passes, `mu_phi` 9.34 (+0.02) marks
+  the noise level. Inferred, not tested: I_mini is close to a function of the jet and muon pT, so the I_mini requirement mainly
+  rewards pT-like variables, as the SIP3D requirement would reward the impact-parameter variables that Section 7.2 excludes.
+- Not computed: definition C (all muons, muons without an SV and jet-less muons in bins of their own). `sv_n` passes I_mini (+1.13),
+  so C would add the SV / no-SV split to `sv_masssum` and could pass through that split rather than through the mass.
+- Figure: `hi/track/Tools/plots/v22_Run2/ks_cvm/ks_binbybin_MiniIso_QCDvsTTLJ_2024_KS_nomet_x2/root_invcvm.pdf` (x title
+  "Transfer score 1/<C^>, I_mini"; `build_gain_score.py` adds ", I_mini" for `YVAR=miniiso`, the SIP3D title is unchanged).
+- Scripts: `context/session_2026-12/miniiso_transfer/{scores.py,boot.py}` (venv).
+- Definition C, computed 2026-12-02 (`defc.py`): from the h2 of definition A, jet-less = all muons (h2 vs mu_pt) - muons with a jet
+  (h2 vs jet_pt), jet but no SV = muons with a jet - muons with an SV; the sets are disjoint, so contents and sum w^2 subtract exactly.
+  It reproduces the SIP3D values of §4aq to the last digit (`sv_masssum` 29.305, `sv_mass` 28.942, `jet_nconst` 19.922, `jet_mass`
+  19.788, with the x overflow dropped as in definition A).
+
+| | REF | SV / jet no SV / jet-less split alone (3 bins) | C (`sv_masssum` bins + 2 bins) | C - split | A - SV muons unbinned |
+|---|---|---|---|---|---|
+| SIP3D | 19.606 | 29.204 | 29.305 | +0.10 +- 0.16 | +1.23 +- 2.30 |
+| I_mini | 9.319 | 11.099 | 10.914 (+1.60 +- 0.08 over REF) | -0.185 +- 0.005 | -0.295 +- 0.009 |
+
+- With I_mini, `sv_masssum` passes C (10.91 > 9.32), but only through the split into muons with an SV, with a jet and no SV, and
+  jet-less muons: the split alone scores 11.10, and the mass bins lower it. `jet_nconst` passes C too (21.11), `sv_mass` 10.91.
+- The same decomposition for SIP3D: the split gives 29.20 of the 29.31, and within the muons with an SV the mass bins change the score
+  by +1.23 +- 2.30. Neither difference is distinguishable from zero, so the SIP3D pass of `sv_masssum` (A 72.7, C 29.3, against 19.6)
+  comes from the SV / no-SV split, not from the value of the mass. Spreads: 30 replicas, each disjoint part fluctuated by its sum w^2.
+- Decision of the user, 2026-12-02 (replaces option 2): the transfer requirement of the note is on both SIP3D and I_mini, for every
+  candidate, and the note uses definition C for both (all loose nonprompt muons; `ks_binbybin.py ALLMU=1`, folders
+  `*_2024_KS_nomet_x2_allmu`; it reproduces `defc.py` to 1e-15 for all 74 variables). Under C: 31 pass SIP3D, 64 pass I_mini, 27 pass
+  both, and the admissible ones that pass both are the same 15 as before, so the selection does not change (QCD `sv_masssum`, TT
+  `jet_nconst`). Under A it would: 19 pass both, 7 admissible (`jet_nconst`, `jet_mass`, `mu_phi`, `sv_pt`, `sv_dr_jet`, `sv_dr_mu`,
+  `sv_n`), and both rankings would start with `jet_nconst`.
+- I_mini is empty at 0.4 and above in every h2 of both samples, so 400 bins over 0 to 0.4 give the same scores as 600 over 0 to 0.6.
+- C medians: SIP3D 19.40 (A 19.45), I_mini 10.42. Noise level with I_mini: `mu_phi` and the pileup variables 9.32 to 9.36 (REF 9.319).
+  Under C every variable has at least five bins with enough muons (no hatched bars).
+- Note figures (2026-12-02): Figure 5 = SIP3D, C; new Figure 6 = I_mini, C; Figures 10, 11 (pass figures) require both scores
+  (`build_gain_score.py` reads the twin folder), Figure 12 (plane) has the C SIP3D score. Table 8 of the note: SIP3D and I_mini, C.
+
+## 4at. The binned map in the four inputs of `sv3`, with the tight label in its two halves (2026-12-07)
+
+Not in the note: the user removed the category-map rows of Table 7 (first `axis_csvm`, then `axis_csv3m`) and then
+Table 7 itself with its text in Sections 5.4, 9.1 and 10 (2026-12-07). The numbers stay here as the record. `axis_csv3m`: jet-less | SV mass none / <= 1.8 / > 1.8, each x N_const <= 7 / > 7, so 3 + 6 x 7 conePt bins
+x 3 |eta| = 135 cells. The N_const split is at 7, the weighted median of the 2024
+QCD muons with a jet (TTLJ: 8). `axis_csv3` (split at 16, from the 2026-11 Run 2 / Run 3 study) puts only 0.7% of the
+2024 QCD muons with a jet (3.9% of TTLJ) above the split, so it is nearly `axis_csvm` (SIP3D half 1.1865) and is
+left as it was. Smallest QCD cell of `axis_csv3m`: 752 muons.
+
+Same method and gate as §4ak (the gate and the `axis_c2d` / `axis_csvm` rows reproduce exactly). The QCD test split of
+`nff_qcd24wp_sv1` is identical to that of `sv3` (1,482,827 rows).
+
+| map | label | QCD test R | TTLJ R |
+|---|---|---|---|
+| `axis_c2d` (21) | miniIso < 0.1 | 0.9972 +- 0.0050 | 1.0277 +- 0.0026 |
+| `axis_c2d` (21) | abs(SIP3D) < 3 | 1.0061 +- 0.0045 | 1.2359 +- 0.0027 |
+| `axis_csvm` (72) | miniIso < 0.1 | 0.9970 +- 0.0052 | 1.0194 +- 0.0027 |
+| `axis_csvm` (72) | abs(SIP3D) < 3 | 1.0070 +- 0.0047 | 1.1858 +- 0.0027 |
+| `axis_csv3m` (135) | miniIso < 0.1 | 0.9975 +- 0.0054 | **0.9652 +- 0.0026** |
+| `axis_csv3m` (135) | abs(SIP3D) < 3 | 1.0072 +- 0.0047 | **1.1867 +- 0.0027** |
+| `axis_csv3m` (135) | tight | 1.0018 +- 0.0050 | 1.0353 +- 0.0028 |
+
+- N_const moves the isolation half (1.019 -> 0.965, past 1) and leaves the SIP3D half (1.186 -> 1.187). The SV mass
+  categories are what lower the SIP3D half (1.236 -> 1.186). So the SIP3D half stays the tt non-closure of the
+  binned map with all four inputs.
+- With the full tight label the 135-cell map gives 1.035 in TTLJ, against 1.011 for the `sv3` network (§4ar) and
+  1.122 for the 21-cell map. Not in the note.
+
+Driver: `context/session_2026-11/binned_closure_2024.py`, from the BDT root with the venv.
+
+## 4au. The `sv3` network trained with one tight requirement alone: the four inputs do not remove the SIP3D shift (2026-12-07)
+
+User question: does the input set conePt, abs(eta), Sigma m_SV, N_const fix the SIP3D bias? `sv3` retrained twice on QCD,
+with `isTight` redefined as miniIso < 0.1 alone and as SIP3D < 3 alone (config `label:` block, `data.apply_label`; NanoAOD
+sip3d is unsigned, min 3e-5). Same command as `nff_qcd24wp_sv3` (`--reg-lambda 0`, seed, split): both bundles carry sv3's
+test split. Driver `context/session_2026-12/halves_net/train_halves.sh 0 1` (ai-tamsa1, GPUs shared with another user's
+jobs); closure `context/session_2026-11/binned_closure_2024.py --net`. Gate: the frozen sv3 with the tight label gives
+QCD 1.0013, TTLJ 1.0110 (§4ar) exactly.
+
+Training: iso label tight fraction 0.4575, best epoch 95 of the 100-epoch cap (not stopped early), AUC 0.761; SIP3D label
+0.7176, early stop, best epoch 45, AUC 0.614.
+
+| estimator | label | QCD test R | TTLJ R | TTLJ / QCD |
+|---|---|---|---|---|
+| map 21 cells | miniIso < 0.1 | 0.9972 +- 0.0050 | 1.0277 +- 0.0026 | 1.031 +- 0.006 |
+| map 21 cells | SIP3D < 3 | 1.0061 +- 0.0045 | 1.2359 +- 0.0027 | 1.228 +- 0.006 |
+| `sv3` net | miniIso < 0.1 | 0.9745 +- 0.0060 | 0.9223 +- 0.0029 | 0.947 +- 0.007 |
+| `sv3` net | SIP3D < 3 | 1.0321 +- 0.0048 | 1.2236 +- 0.0028 | 1.186 +- 0.006 |
+| map / `sv3` net | tight | 1.0016 / 1.0013 | 1.1218 / 1.0110 | 1.120 / 1.010 |
+
+- The SIP3D shift stays: TTLJ / QCD 1.228 for the map, 1.186 for the network, so the four inputs remove about a sixth of it.
+  With the isolation requirement alone the network goes from +3% (map) to -5%.
+- The half networks do not close in their own QCD test sample, for two reasons found here:
+  - iso: 2.2% of the QCD test weight (20,861 muons; 9,893 in TTLJ) has f > 0.95 and is clamped (FR_CLAMP_HI, chosen for
+    the tight label, where no muon reaches it). QCD test 0.9745 (clamp 0.95) / 0.9897 (0.99) / 1.0146 (none); TTLJ / QCD
+    0.9465 / 0.9476 / 0.9465, so the ratio does not depend on the clamp.
+  - SIP3D: f sits at 0.7-0.8 for 65% of the weight, and F = f / (1 - f) multiplies a relative error of f by 1 / (1 - f) ~ 4.
+    The rate closure sum(w f) / sum(w y) is 1.0072 already on the train split (val 1.0033, test 1.0081; sv3: 1.0008,
+    0.9942, 1.0001), so the early-stopped network is off its BCE stationary point, and that 0.7-0.8% becomes 3.2%.
+- Inferred, not shown: the tight-label closure 1.010 of the network does not come from removing the SIP3D shift. One
+  training per label, no seed spread.
+- Not in the note: after seeing these numbers the user removed Table 7 and its text from the note (2026-12-07).
+
+## 4av. Is the network needed? A binned map in its four inputs, in the three closure regions (2026-12-07)
+
+User request: a binned map in conePt x abs(eta) (the note's 21 cells) x Sigma m_SV (1 GeV bins) x N_const (bins of 5), closed
+like the note's map in QCD test, tt 1L and tt 3mu (>= 1 nonprompt). `data.COMPOSITE_AXES["axis_sv4d"]`: Sigma m_SV none |
+[0,1) .. [4,5) | >= 5, N_const [0,5) .. [20,25) | >= 25 (42 categories with a jet), and jet-less muons as one more
+category with the same 21 cells (`JETLESS_FULL_PT`; the other axes keep JETLESS_EDGES): 903 cells. The tails start
+where QCD runs short (>= 5 GeV: 1.8% of QCD jets; >= 25: 3.6%); min cell 2 QCD muons (6 jet-less cells at 30-100 GeV
+under 10), 118 under 100, which hold 0.06% of the TTLJ weight. A first run with the jet-less in 10-12-14-100 (891 cells)
+gave the same ratios within 3e-5. `flat` = this map, measured on all QCD rows like the note's map (on the non-test rows
+the 891-cell map gives QCD test 1.0043 instead of 1.0026, TTLJ unchanged). Driver `context/session_2026-12/binned4d/
+run_sv4d.sh` (closure_root --dump, CPU; sv3 rides along as the gate: equal to the note's npz within 4e-7), numbers
+`binned4d/sv4d_numbers.py` (also reproduces the §4ar shape chi2 1348 / 434 / 18 / 76).
+
+| region | map 21 | map 4D (903) | `sv3` | map 4D - `sv3`, paired |
+|---|---|---|---|---|
+| QCD test | 1.0016 +- 0.0048 | 1.0026 +- 0.0050 | 1.0013 +- 0.0051 | |
+| tt 1L | 1.1218 +- 0.0029 | **1.0257 +- 0.0028** | 1.0110 +- 0.0028 | 0.0147 +- 0.0006 |
+| tt 3mu | 1.1231 +- 0.0122 | **1.0244 +- 0.0120** | 1.0080 +- 0.0127 | 0.0164 +- 0.0037 |
+
+- The four inputs remove most of the non-closure without the network: 12.2% -> 2.6% (tt 1L), 12.3% -> 2.4% (3mu).
+- tt 1L shape chi2 (map 21 / map 4D / sv3): conePt 1348 / 1238 / 434 (11 bins), eta 328 / 124 / 33 (24), N_jet40 18 / 47 / 76
+  (6), MET 23 / 16 / 9 (11). Map 4D Obs/Exp: eta 0.920-1.064; N_jet 1.011 (1 jet) to 0.940 (5 jets), sv3 1.035 to 0.939.
+- conePt: map 4D Obs/Exp 0.878 (10-12), 0.98-1.05 up to 50 GeV, 0.880 at 25-30 and 0.899 at 40-50 (the upper halves of the
+  20-30 and 30-50 cells, as for map 21), then 1.232 (70-100) and 1.667 (> 100; sv3 1.028, 0.940). Not statistics: the QCD
+  cells behind those tt muons hold a median of 23,686 muons. At fixed N_const f rises with conePt above 50 GeV (QCD, N_const
+  10-20: 0.059 at 50-70, 0.071 at 70-100, 0.094 above 100; TTLJ 0.064 / 0.074 / 0.089), and the map gives every muon above
+  100 GeV the f of its 50-100 GeV cell, where 78% of the QCD weight is below 70 GeV. The underprediction above 70 GeV (4.2% of
+  the observed) pulls the inclusive ratio down: below 70 GeV the map 4D gives 1.038, sv3 1.011 (below 100: 1.032 / 1.010).
+- By flavour (Exp/Obs, sum share x abs(R - 1)): tt 1L map 4D b 0.997, c 1.317, jetless 1.196, sum 3.62 (sv3 5.15, map 21
+  14.54); 3mu 2.62 (4.13, 13.15); QCD test 13.43 (13.31, 9.75). The network's lower inclusive ratio comes with b at 0.978
+  offsetting c and jet-less; the map 4D closes b.
+- Reading: the inputs, not the network, remove most of the non-closure. The network adds the continuous conePt and eta
+  (no clip at 100 GeV, flatter conePt and eta closure) and 1.5% in the inclusive ratio, part of which is a cancellation
+  between flavours.
+
+## 4aw. Three-muon closure by flavour of the nonprompt muon (2026-12-07)
+
+The note's "closure by source-jet flavour" subsection is now part of the single-muon tt subsection, and the three-muon
+subsection has the same split (user request). From the note's npz `run2024_tt3L_sv3/2024_truthfake.npz` (`flavsplit__*`): an
+event has a flavour when exactly one of its three muons is nonprompt (`closure_root` `fake_flavor`, -9 otherwise).
+
+| flavour | share % | map 21 | `sv3` |
+|---|---|---|---|
+| b | 93.4 | 1.126 +- 0.013 | 0.983 +- 0.013 |
+| c | 1.5 | 1.242 +- 0.110 | 1.239 +- 0.122 |
+| uds | 0.4 | 0.627 +- 0.124 | 0.895 +- 0.202 |
+| g | 0.5 | 0.955 +- 0.154 | 1.067 +- 0.181 |
+| pileup | 0.5 | 1.073 +- 0.180 | 1.306 +- 0.241 |
+| jet-less | 3.7 | 0.935 +- 0.065 | 1.266 +- 0.097 |
+| all | 100 | 1.123 +- 0.012 | 1.008 +- 0.013 |
+
+- Sum share x abs(R - 1) over the six flavours: map 12.55%, sv3 3.19% (the 13.15 / 4.13 of §4av count the unlabelled
+  category, share 0.03%, R 21.5 / 33.2, as a seventh term).
+- Events without a flavour: observed 0.11 (0.03%), expected 2.46 / 3.80 (map / sv3). Split by `n_nonprompt` (same command
+  plus one `--select` term, `context/session_2026-12/flav3mu/run_flav3mu.sh`): all three prompt, 300 sideband events
+  with a prompt muon failing tight (`--truth-fake` filters only the observed side), expected 2.31 / 3.71 = 0.59% / 0.94%
+  of the observed; two or more nonprompt, observed 0.11, expected 0.15 / 0.09. Without the all-prompt events the ratios
+  are 1.1172 / 0.9986.
+
+## 4ax. `sv1n` = `sv1` + `mu_jetNDauCharged`: tt 1.055, between `sv1` and `sv3` (2026-12-01)
+
+2024 case 2 (SIP3D < 6 veto electron, no MET/MT cut), seed 42, `--reg-lambda 0`. Inputs conePt, |eta|, `sv_masssum`,
+`mu_jetNDauCharged`, era. Model `data/models/nff_qcd24wp_sv1n.pt`; figures `plots/idcase/run2024_case2_full_sv1n/`;
+driver `context/session_2026-11/draw_r24_sv1n.py`; dump job `r24_sv1n` in `dump_idcase.py` (arms `sv3,sv1,sv1n`).
+The trilepton gate passed before training. The `flat`, `sv1`, `sv3` arrays (145) equal `r24_sv1` bit for bit in all three regions.
+
+| Exp/Obs | binned | `sv1` | `sv1n` | `sv3` |
+|---|---|---|---|---|
+| QCD 1L (test split, +-0.005) | 1.002 | 1.013 | 1.009 | 1.001 |
+| tt 1L (+-0.003) | 1.122 | 1.077 | 1.055 | 1.011 |
+| DY 1L (+-0.035-0.039) | 0.949 | 0.981 | 0.983 | 1.006 |
+| QCD test AUC | - | 0.678 | 0.709 | 0.712 |
+
+- Paired on the same tt muons: `sv1n` - `sv1` = -0.0223 +- 0.0007, `sv1n` - `sv3` = +0.0437 +- 0.0008. One seed only.
+- tt by flavour, `sv1` -> `sv1n`: b 1.060 -> 1.023 (86.6% of tt), c 1.333 -> 1.382, jet-less 1.143 -> 1.242, g 0.726 -> 0.928 (1%).
+- QCD FR by `mu_jetNDauCharged` (0, 1-2, 3-5, 6-10): 0.48, 0.39, 0.19, 0.09; tt 0.43, 0.30, 0.13, 0.06.
+  Correlation with `jet_nconst` in QCD 0.77.
+- Max F: QCD 212, tt 64 (`sv1` 3.2). Clamped rows in the dump: QCD 99, tt 5.
+
+## 4ay. MVA-based muon ID (`Muon_promptMVA > 0.85`): FR ~10x lower and rising with conePt, tt non-closure 1.71 binned / 1.31 `sv3` (2026-12-08)
+
+The tight label is the CMS-MUO-22-001 prompt-muon MVA (arXiv:2310.03844, `/data6/Users/snuintern2/ref/2310.03844v2.pdf`).
+NanoAODv15 `Muon_promptMVA` is the Run 3 training `mu_BDTG_2022.weights.xml` (13 inputs, among them the matched jet's
+DeepJet b score `jetDF` and `jetNDauChargedMVASel`).
+
+**Definition** (v15 `fake.cc` userflag `PromptMVA`, user decisions of 2026-12-08):
+- loose = POG Medium, |dZ| < 0.1, TkRelIso < 0.4 (trigger), |dxy| < 0.05, |SIP3D| < 8, miniIso < 0.4 (the paper's training
+  preselection, with Medium in place of Loose);
+- tight = loose and `promptMVA > 0.85`; conePt unchanged, pT (1 + max(0, miniIso - 0.1)); veto electron SIP3D < 6.
+- The trees store `mu_promptMVA` and `mu_mvaMuID`, so another tight cut needs no production (offline `label:` block).
+
+**Working point** (2024 TTLJ, 8 files, 1.44M events, paper preselection; scripts `context/session_2026-12/promptmva/`):
+
+| | prompt eff. | nonprompt rate |
+|---|---|---|
+| paper (2018 training, > 0.85) | ~80% (ttH) | ~6e-3 (tt) |
+| > 0.85 | 78.5% | 8.8e-3 |
+| > 0.64 (the SKNano v15 default, origin unknown) | 85.5% | 1.9e-2 |
+| case-2 tight | 88.4% | 1.9e-1 |
+
+On our loose (Medium, TkRelIso < 0.4, pT > 10): 0.85 gives 83.2% / 2.0e-2, 0.64 gives 90.2% / 4.3e-2.
+
+**Medium, not Loose:** Medium drops 0.85% of tt prompt muons. Loose-not-Medium nonprompt muons pass MVA > 0.85 at 0.056 in
+tt against 0.011-0.012 in QCD (Medium: 0.020 / 0.027-0.033); mostly unmatched or light (punch-through, decay in flight,
+inferred). Estimated effect of Loose on tt closure about -9% (inferred, not run). Small samples (tt 573 muons).
+
+**Production:** 15 samples (QCD 12 bins `-n 40`, TTLJ `-n 100`, DY 2 `-n 80`), runlogs
+`/gv0/Users/snuintern2/SKNanoRunlog/2026_12_08_14{3221,3257,3307}_fake_MakeTree_PromptMVA`, all DAGs status 0.
+Output `/gv0/Users/snuintern2/SKNanoOutput/fake/MakeTree_PromptMVA/2024/` (24 GB, case 2 23 GB).
+Regression on one TTLJ file: `MatchWP,KS,ElSIP8` output with the new library equals the old one (14,239 rows, 115 columns,
+248 histograms bit-identical). `PromptMVA`: 0 rows outside loose, `isTight == promptMVA > 0.85` on every row.
+Chain `context/session_2026-11/chain_r24pm.sh` (tag `nff24pm`, configs `fakeflavor/config/samples_nff24pm{,_tt,dy}.yaml`,
+model `data/models/nff_qcd24pm_sv3.pt`, dump job `r24pm_full`, figures `plots/idcase/run2024_promptmva_full/`).
+
+**Fake rate** (QCD, nonprompt, away jet > 40, Mu8/Mu17 stitched at 30 GeV, no MET/MT cut; `fakerate/fr_compare.json`):
+
+| conePt | 10-12 | 12-14 | 14-17 | 17-20 | 20-30 | 30-50 | 50-100 |
+|---|---|---|---|---|---|---|---|
+| abs(eta) < 0.9 | 0.0050 | 0.0195 | 0.0309 | 0.0416 | 0.0472 | 0.0443 | 0.0333 |
+| 0.9-1.6 | 0.0042 | 0.0155 | 0.0305 | 0.0439 | 0.0499 | 0.0491 | 0.0383 |
+| 1.6-2.4 | 0.0003 | 0.0075 | 0.0199 | 0.0338 | 0.0449 | 0.0498 | 0.0409 |
+
+Case 2 falls from 0.53 to 0.10 over the same bins. Inclusive tight fraction 2.7% (case 2 32%). QCD loose 7.65M rows, tight 0.21M.
+
+**Closure** (Exp/Obs, stat only):
+
+| | binned | `sv3` | case 2 binned / `sv3` |
+|---|---|---|---|
+| QCD 1L (test split) | 1.013 +- 0.011 | 1.035 +- 0.013 | 1.002 / 1.001 |
+| tt 1L | 1.713 +- 0.010 | 1.315 +- 0.009 | 1.122 / 1.011 |
+| DY 1L | 0.548 +- 0.030 | 0.760 +- 0.060 | 0.949 / 1.006 |
+
+- `sv3` QCD test AUC 0.927 (case 2 0.712). `jet_nconst` is correlated with the MVA input `jetNDauChargedMVASel`, so part of
+  the AUC may be label information (inferred).
+- The f >= 0.001 clamp acts on 38-41% of `sv3` rows. Without it: tt 1.712 / 1.301, QCD `sv3` 1.020 (`pm_clamp.py`).
+  The non-closure is not the clamp.
+- Cause (measured, mechanism inferred): the MVA tight depends strongly on flavour. QCD tight fraction b 0.020, c 0.041,
+  uds 0.071 (case 2: 0.32, 0.27, 0.38). tt loose is 90% b, QCD 67%, so the QCD map over-predicts tt b: tt b closure binned 2.22,
+  `sv3` 1.49. The MVA reads the jet's DeepJet b score.
+- DY: pileup, gluon and jet-less fakes dominate, and the map under-predicts them (FR of gluon and jet-less ~0.06).
+- tt summary (`tt1L/2024/summary_ratio_pt_conept_eta.png`, ratio range 0.3-1.5): binned Obs/Exp ~0.4-0.65, neural ~0.55-0.92,
+  both rising with pT.
