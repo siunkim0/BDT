@@ -233,6 +233,18 @@ def _cats_sv3(c):         # the sv3 inputs, binned: SV mass (3) x N_const (<=16,
     return _cats_svm(c) * 2 + (n > 16).astype(int)
 
 
+def _cats_sv3m(c):        # as _cats_sv3, split at 7, the 2024 QCD median (only 0.7% of 2024 QCD jets have > 16)
+    n = np.nan_to_num(np.asarray(c["jet_nconst"], float), nan=0.)
+    return _cats_svm(c) * 2 + (n > 7).astype(int)
+
+
+def _cats_sv4d(c):        # the sv3 inputs on a grid: SV mass none | 1 GeV bins to 5 | >= 5  x  N_const 5 wide to 25 | >= 25
+    m = np.nan_to_num(np.asarray(c["sv_masssum"], float), nan=0.)
+    n = np.nan_to_num(np.asarray(c["jet_nconst"], float), nan=0.)
+    im = np.where(m <= 0, 0, 1 + np.minimum(np.floor(m), 5)).astype(int)
+    return im * 6 + np.minimum(np.floor(n / 5), 5).astype(int)
+
+
 # name -> (extra columns, number of with-jet categories, category function, doc)
 COMPOSITE_AXES = {
     "axis_c2d":    ([], 0, None, "conePt only, measured (control for the published map)"),
@@ -252,9 +264,17 @@ COMPOSITE_AXES = {
                     "jet-less | DeepJet c-tag none / L / M / T"),
     "axis_csv3":   (["sv_masssum", "jet_nconst"], 6, _cats_sv3,
                     "jet-less | SV mass (none, <= 1.8, > 1.8) x N_const (<= 16, > 16)"),
+    "axis_csv3m":  (["sv_masssum", "jet_nconst"], 6, _cats_sv3m,
+                    "jet-less | SV mass (none, <= 1.8, > 1.8) x N_const (<= 7, > 7), RESULTS 4at"),
+    "axis_sv4d":   (["sv_masssum", "jet_nconst"], 42, _cats_sv4d,
+                    "jet-less | SV mass (none, 1 GeV bins to 5, >= 5) x N_const (5 wide to 25, >= 25), conePt bins of the map also for the jet-less: 903 cells"),
 }
 for _n, (_cols, _k, _f, _doc) in COMPOSITE_AXES.items():
     AXIS_FEATURES[_n] = (["mu_conept", "jet_pt", *_cols], _doc)
+
+
+# axes whose jet-less block keeps all conePt bins of the map instead of JETLESS_EDGES
+JETLESS_FULL_PT = {"axis_sv4d"}
 
 
 def composite_edges(name: str) -> list[float]:
@@ -262,7 +282,7 @@ def composite_edges(name: str) -> list[float]:
     k = COMPOSITE_AXES[name][1]
     if name == "axis_c2d":
         return list(CONEPT_EDGES)
-    edges = list(JETLESS_EDGES)
+    edges = list(CONEPT_EDGES if name in JETLESS_FULL_PT else JETLESS_EDGES)
     for i in range(1, k + 1):
         edges += [e + _CAT_OFFSET * i for e in CONEPT_EDGES[1:]]
     return edges
