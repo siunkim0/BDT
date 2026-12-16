@@ -1,0 +1,73 @@
+# Neural fake factor measured on 2024 DATA, ID case 2 (MatchWP), with the prompt subtraction of
+# arXiv:2511.06972 Fig. 3 -- three classifiers on one parquet, fakeflavor/data/ntuples_nff24data/data_sub.parquet
+# (fakeflavor/config/samples_nff24data.yaml): data rows at w = +1, prompt-MC rows at w = -s*w_MC.
+#
+#   python -m neuralff.train --config neuralff/config/nff3_data24.yaml --ntuples <data_sub.parquet> \
+#       --target subT --prompt-scale 1 --out .../nff_d24_k100_subT.pt        # data vs k*s*MC, tight rows
+#   ... --target subL --prompt-scale 1 --out .../nff_d24_k100_subL.pt        # the same, LNT rows
+#   ... --sub-models nff_d24_k100_subT.pt,nff_d24_k100_subL.pt --batch-size 1024 \
+#       --out .../nff_d24_k100.pt                                             # tight vs LNT, data weighted 1 - 1/r
+#
+# train.py sets the rows, the label and the head per target (data_arm). k = --prompt-scale multiplies the Z-peak
+# normalization s of the prompt MC: 1 is nominal, 0.85 and 1.15 the AN-25-154 prompt-norm variation (L1466-1471).
+#
+# Differences from nff3_wp.yaml (the MC network of the note), each for a reason:
+#   select: MET < 25, M_T < 25    -- the data measurement region (AN-25-154 L1393-1396); the skim cuts it too.
+#   train.split: hash             -- an event is in the same split for all three classifiers (data.event_uniform).
+#   train.batch_size: 16384       -- the subtraction classifiers are mostly prompt-MC rows with large weights, as in
+#                                    the Run 2 data arm (nff_data.yaml); the ratio classifier runs with
+#                                    --batch-size 1024, the MC network's value.
+#   train.reg_lambda: 0           -- what every arm of the note was trained with; 0 is also the paper's value for
+#                                    the subtraction classifiers.
+#   no q_clamp                    -- every training weight is >= 0 here except the few negative generator weights
+#                                    of the prompt MC; nothing is subtracted inside a loss.
+#   binning: conePt up to 200, overflow clip -- fake.cc's v15 histograms (ptCorrBins), which the binned data map
+#                                    of fake/Tools/fakerate_data_pre.py is built from.
+# The feature set sv3 is spelled as in nff3_wp.yaml.
+
+default_set: sv3
+
+feature_sets:
+  sv3:
+    numerical: [mu_conept, mu_abseta, sv_masssum, jet_nconst]
+    categorical: [era]
+
+select:
+  all:
+    - [ev_met, "<", 25.]
+    - [ev_mt, "<", 25.]
+
+features:
+  njet_max: 6
+  clip_quantile: 0.999
+
+model:
+  embed_dim: 32
+  hidden_dim: 128
+  n_blocks: 4
+  norm: none
+  head: linear           # subT / subL switch it to softabs
+
+train:
+  seed: 42
+  device: cuda
+  test_size: 0.25
+  val_size: 0.3333333333
+  split_by_event: true
+  split: hash
+  batch_size: 16384
+  epochs: 100
+  lr: 3.0e-4
+  weight_decay: 1.0e-5
+  reg_lambda: 0.
+  lr_patience: 5
+  early_stopping_patience: 15
+
+binning:
+  ptcorr: [10., 12., 14., 17., 20., 30., 50., 100., 200.]
+  abseta: [0., 0.9, 1.6, 2.4]
+  overflow: clip
+
+compare:
+  official_json: null
+  era_tag: {"2024": "2024"}

@@ -1,0 +1,71 @@
+# 2024 DATA and prompt MC for the neural fake factor measured on data (neuralff/config/nff3_data24.yaml), ID case 2
+# (MatchWP), the 2024 twin of samples_nffdata.yaml. Production: the v15 fake analyzer, `--userflags
+# MakeTree,MatchWP,KS,D24` (scripts/submission/fake.sh, 2026-12-16), output
+# $SKNANO_OUTPUT/fake/MakeTree_MatchWP_KS_D24/2024/<alias>.root. The files are RNTuples:
+#   V15_FLAGS=MatchWP_KS_D24 V15_TAG=nff24data python neuralff/context/session_2026-11/v15_to_ttree.py \
+#       'Muon[01]_*.root' 'DYto2Mu_MLL*.root' 'WtoMuNu_*J.root' 'WtoTauNu_*J.root' 'TT*_powheg.root' 'ST_*.root' \
+#       WWto2L2Nu.root WZto3LNu.root ZZto4L.root                                                       (container)
+# writes the "mu" tree and the {Mu8,Mu17}/ZEnriched/mll histograms into fakeflavor/data/v15_ttree/2024_nff24data/.
+#   $V -m fakeflavor.skim --config fakeflavor/config/samples_nff24data.yaml --out fakeflavor/data/ntuples_nff24data \
+#       --data --keep-all-flavors
+#
+# data_sub.parquet: data rows at w = +1, prompt-MC rows (isPrompt) at w = -s*w_MC, s = N_data / N_MC in the Z peak
+# per trigger path (skim.py zpeak_scales, the same formula as fake/Tools/fakerate_data_pre.py). The binned data map
+# is sum_tight(w) / sum_loose(w) per cell of this parquet.
+#
+# Prompt MC: the official list of samples_nffdata.yaml, in its 2024 names. Single top: tW and t-channel with a lepton
+# (no s-channel sample). W+jets: the FXFX NLO jet bins 0J/1J/2J of W->mu nu and W->tau nu (tau->mu is prompt,
+# genPartFlav 15); the 2024 store has no inclusive W. The MLM 1J-4J set (WtoLNu_*J) was dropped on 2026-12-16: it has
+# no W+0J, and with it the Z-normalized prompt MC sat 30-50% below data in the W-dominated M_T tail.
+
+select:
+  all:
+    - [ev_met, "<", 25.]
+    - [ev_mt, "<", 25.]
+
+ntuple_root: fakeflavor/data/v15_ttree
+
+eras:
+  - "2024"
+
+tag: nff24data
+
+tree: mu
+stitch:
+  pt_col: mu_conept
+  paths:
+    - {name: Mu8,  pass: pass_mu8,  weight: w_mu8, upto: 30.0}
+    - {name: Mu17, pass: pass_mu17, weight: w_mu17}
+
+mc:
+  DY:
+    glob: "DYto2Mu_MLL*.root"
+    prompt: true
+  WtoMuNu:
+    glob: "WtoMuNu_*J.root"
+    prompt: true
+  WtoTauNu:
+    glob: "WtoTauNu_*J.root"
+    prompt: true
+  TTLJ:
+    glob: "TTLJ_powheg.root"
+    prompt: true
+  TTLL:
+    glob: "TTLL_powheg.root"
+    prompt: true
+  ST:
+    glob: "ST_*.root"
+    prompt: true
+  WW:
+    glob: "WWto2L2Nu.root"
+    prompt: true
+  WZ:
+    glob: "WZto3LNu.root"
+    prompt: true
+  ZZ:
+    glob: "ZZto4L.root"
+    prompt: true
+
+data:
+  Muon:
+    glob: "Muon[01]_*.root"

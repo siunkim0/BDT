@@ -1,6 +1,7 @@
 """Convert the v15 fake analyzer's "mu" RNTuple (SKNano 2.0 output) to a TTree, so fakeflavor.skim (uproot,
 which cannot read these RNTuples) can skim it unchanged. Layout matches the skim config: <OUT>/<era>_<tag>/<file>.
-Only the "mu" dataset is converted (the skim reads nothing else). Every column is kept, types unchanged.
+Only the "mu" dataset is converted, every column kept, types unchanged, plus the {Mu8,Mu17}/ZEnriched/mll
+histograms when the file has them: skim.py zpeak_scales reads the prompt-MC normalization from them.
 container (ROOT 6.34):  python v15_to_ttree.py <glob of v15 outputs> [<glob> ...]
 Other productions: V15_FLAGS=LooseNoSIP V15_TAG=nff24ns python v15_to_ttree.py ...  (default MatchWP / nff24wp)
 Trilepton closure (closnff's "clos" RNTuple, read by closure_root --trilepton):
@@ -27,5 +28,15 @@ for f in files:
     snap = df.Snapshot(TREE, out, cols, opts)
     n_out = int(snap.Count().GetValue())
     assert n_out == int(n_in.GetValue()), (f, n_out, n_in.GetValue())
-    print(f"{os.path.basename(f):40s} rows {n_out:>10,}  cols {len(cols)}  {time.time() - t0:5.1f}s", flush=True)
+    del snap, df   # release the output before reopening it
+    fin, fout, n_h = ROOT.TFile.Open(f), ROOT.TFile.Open(out, "UPDATE"), 0
+    for key in ("Mu8/ZEnriched/mll", "Mu17/ZEnriched/mll"):
+        h = fin.Get(key)
+        if h:
+            fout.mkdir(os.path.dirname(key), "", True)
+            fout.cd(os.path.dirname(key))
+            h.Write(os.path.basename(key))
+            n_h += 1
+    fout.Close(); fin.Close()
+    print(f"{os.path.basename(f):40s} rows {n_out:>10,}  cols {len(cols)}  Z-peak hists {n_h}  {time.time() - t0:5.1f}s", flush=True)
 print("CONVERT DONE", len(files), "files ->", OUT)

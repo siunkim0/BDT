@@ -486,6 +486,81 @@ def independent_probe(args):
     log.info("Independent probe complete: %s", report_path)
 
 
+def data_arm(cfg: dict, args) -> dict:
+    """Rows, label and head of one classifier of the data arm (arXiv:2511.06972 Fig. 3, Eqs. 15-18).
+
+    The parquet is a data_sub one: data rows at w = +1, prompt-MC rows at w = -s*w_MC (fakeflavor/skim.py).
+    - subT / subL: the tight / LNT rows, relabelled data (y=1) vs prompt MC (y=0). The soft-abs head keeps q >= 0,
+      so r = exp(q) >= 1 and the data weight 1 - 1/r is never negative.
+    - ratio with --sub-models: the data rows only, tight vs LNT, weighted in `data_arm_weights`.
+    The split must be the event-key hash, so an event is held out for all three classifiers alike.
+    """
+    if cfg["train"].get("split") != "hash":
+        raise SystemExit("the data arm needs train.split: hash (data.event_uniform)")
+    if cfg.get("label"):
+        raise SystemExit("the data arm sets the label itself; the config must have no label: block")
+    sel = [list(c) for c in (cfg.get("select") or {}).get("all", [])]
+    cfg = dict(cfg)
+    if args.target in ("subT", "subL"):
+        if args.sub_models or args.prompt_scale is None:
+            raise SystemExit(f"--target {args.target} takes --prompt-scale and no --sub-models")
+        sel.append(["isTight", "==", 1 if args.target == "subT" else 0])
+        cfg["label"] = {"all": [["isData", "==", 1]]}
+        cfg["model"] = dict(cfg["model"], head="softabs")
+        cfg["train"] = dict(cfg["train"], target=args.target, prompt_scale=float(args.prompt_scale))
+    else:
+        if not args.sub_models or args.prompt_scale is not None:
+            raise SystemExit("the ratio classifier on data takes --sub-models and no --prompt-scale "
+                             "(the scale is in the subtraction models)")
+        sel.append(["isData", "==", 1])
+        cfg["train"] = dict(cfg["train"], target="ratio", sub_models=args.sub_models.split(","))
+    cfg["select"] = {"all": sel}
+    return cfg
+
+
+def data_arm_weights(cols: dict, w: np.ndarray, cfg: dict, args) -> np.ndarray:
+    """Training weights of the data arm; any other arm gets `w` back unchanged.
+
+    subT / subL: prompt-MC rows at -k * weight = k * s * w_MC. ratio: data rows at 1 - 1/r = 1 - exp(-q) of the
+    subT (tight rows) or subL (LNT rows) bundle, Eq. 16.
+    """
+    target = cfg["train"].get("target")
+    if target in ("subT", "subL"):
+        k = float(cfg["train"]["prompt_scale"])
+        data = np.asarray(cols["isData"]).astype(bool)
+        if not np.all(w[data] == 1.):
+            raise SystemExit("data rows must carry weight 1 (fake.cc does not weight data)")
+        w = np.where(data, w, -k * w)
+        log.info("%s, k = %g: data %d rows sum(w) %.6g | prompt MC %d rows sum(k s w) %.6g (%.2f%% of rows "
+                 "negative) | data / MC = %.4f", target, k, data.sum(), w[data].sum(), (~data).sum(),
+                 w[~data].sum(), 100. * np.mean(w[~data] < 0), w[data].sum() / w[~data].sum())
+        return w
+    if target == "ratio":
+        from .fakefactor import FakeFactor
+        paths = cfg["train"]["sub_models"]
+        if len(paths) != 2:
+            raise SystemExit("--sub-models takes 'T.pt,L.pt'")
+        b_t, b_l = FakeFactor(paths[0]), FakeFactor(paths[1])
+        for b, want, path in ((b_t, "subT", paths[0]), (b_l, "subL", paths[1])):
+            bt = b.cfg["train"]
+            if bt.get("target") != want:
+                raise SystemExit(f"{path} is a {bt.get('target')} bundle, not {want}")
+            if any(bt.get(x) != cfg["train"].get(x) for x in ("split", "seed", "test_size", "val_size")):
+                raise SystemExit(f"{path} was split differently from this config: its held-out events "
+                                 "would not be this classifier's")
+        if b_t.cfg["train"]["prompt_scale"] != b_l.cfg["train"]["prompt_scale"]:
+            raise SystemExit("the two subtraction bundles have different --prompt-scale")
+        cfg["train"]["prompt_scale"] = b_t.cfg["train"]["prompt_scale"]
+        tight = np.asarray(cols["isTight"]).astype(bool)
+        q = np.where(tight, b_t.logit(cols), b_l.logit(cols)).astype(np.float64)
+        wf = -np.expm1(-q)
+        log.info("ratio on data, k = %g: mean 1 - 1/r  tight %.4f  LNT %.4f | rows with 1 - 1/r < 0.01: tight "
+                 "%.2f%%  LNT %.2f%%", cfg["train"]["prompt_scale"], wf[tight].mean(), wf[~tight].mean(),
+                 100. * np.mean(wf[tight] < 0.01), 100. * np.mean(wf[~tight] < 0.01))
+        return w * wf
+    return w
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--config", default="neuralff/config/nff.yaml")
@@ -510,6 +585,17 @@ def main() -> None:
                         "reference map is binned in; 'paper5_rawpt' uses raw "
                         "mu_pt and is the WP-free control.")
     p.add_argument("--epochs", type=int, default=None, help="override config")
+    p.add_argument("--batch-size", type=int, default=None, help="override train.batch_size")
+    # ---- the data arm (arXiv:2511.06972 Fig. 3) on a data_sub parquet: data at w = +1, prompt MC at -s*w_MC
+    p.add_argument("--target", choices=("ratio", "subT", "subL"), default="ratio",
+                   help="ratio: tight vs LNT (the fake factor). subT / subL: data (y=1) vs prompt MC (y=0) on the "
+                        "tight / LNT rows, soft-abs head, so r = exp(q) >= 1 is the data / MC ratio")
+    p.add_argument("--prompt-scale", type=float, default=None,
+                   help="subT / subL: prompt-MC rows enter at weight -k * weight = k * s * w_MC, so k scales the "
+                        "Z-peak normalization s (1 = nominal; 0.85 / 1.15 = the AN-25-154 prompt-norm variation)")
+    p.add_argument("--sub-models", default=None,
+                   help="ratio on data: 'T.pt,L.pt', the subT and subL bundles. Keeps the data rows and weights "
+                        "each by 1 - 1/r_T (tight) or 1 - 1/r_L (LNT), Eq. 16")
     p.add_argument("--reg-lambda", type=float, default=None,
                    help="override train.reg_lambda. The paper's 0.01 shrinks |q| "
                         "toward 0, i.e. f toward 0.5, which biases a fake rate "
@@ -562,6 +648,8 @@ def main() -> None:
         raise SystemExit("Probe options require --probe-reference")
 
     cfg = load_yaml(args.config)
+    if args.target != "ratio" or args.sub_models or args.prompt_scale is not None:
+        cfg = data_arm(cfg, args)
     tcfg = cfg["train"]
     seed = int(tcfg["seed"])
     torch.manual_seed(seed)
@@ -590,7 +678,7 @@ def main() -> None:
     enc = D.fit_encoding(cols, cfg, train_mask, fset)
     Xn, Xc = D.encode(cols, enc)
     y = np.asarray(cols["isTight"]).astype(np.float32)
-    w = np.asarray(cols["weight"], dtype=np.float64)
+    w = data_arm_weights(cols, np.asarray(cols["weight"], dtype=np.float64), cfg, args)
 
     # Global rescale only. It cancels in the ratio (and in the BCE optimum) but
     # keeps the loss and its gradients at O(1) so the paper's learning rate means
@@ -652,8 +740,8 @@ def main() -> None:
     if qclamp:
         log.info("Clamping the logit to +-%.1f inside the loss (signed weights)",
                  qclamp)
-    cfg["train"] = dict(tcfg, reg_lambda=reg, q_clamp=qclamp)  # what is saved must be what ran
-    batch = int(tcfg["batch_size"])
+    batch = int(args.batch_size or tcfg["batch_size"])
+    cfg["train"] = dict(tcfg, reg_lambda=reg, q_clamp=qclamp, batch_size=batch)  # what is saved must be what ran
     epochs = int(args.epochs if args.epochs is not None else tcfg["epochs"])
     patience = int(tcfg["early_stopping_patience"])
 

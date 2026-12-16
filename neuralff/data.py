@@ -11,6 +11,7 @@ on (run, lumi, evt) alone.
 """
 from __future__ import annotations
 
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -810,12 +811,50 @@ def split_by_event(cols: dict, frac: float, seed: int,
     return ~is_held, is_held
 
 
+def _mix64(x: np.ndarray) -> np.ndarray:
+    """splitmix64 finalizer on uint64, wrapping."""
+    with np.errstate(over="ignore"):
+        x = (x ^ (x >> np.uint64(30))) * np.uint64(0xbf58476d1ce4e5b9)
+        x = (x ^ (x >> np.uint64(27))) * np.uint64(0x94d049bb133111eb)
+        return x ^ (x >> np.uint64(31))
+
+
+def event_uniform(cols: dict, seed: int) -> np.ndarray:
+    """A number in [0, 1) per row from its event key (sample, era, run, lumi, evt) and the seed alone.
+
+    `split_by_event` permutes the event groups of whatever rows are loaded, so two row sets of the same events get
+    different splits. The data arm trains three classifiers on three row sets of one parquet (tight rows, LNT rows,
+    data rows); with this split an event is in the same split for all three.
+    """
+    h = np.full(len(cols["isTight"]), _mix64(np.uint64(seed)), dtype=np.uint64)
+    for name in ("sample", "era"):
+        vals, inv = np.unique(np.asarray(cols[name]).astype(str), return_inverse=True)
+        h = _mix64(h ^ np.array([zlib.crc32(v.encode()) for v in vals], dtype=np.uint64)[inv])
+    for name in ("run", "lumi", "evt"):
+        h = _mix64(h ^ np.asarray(cols[name]).astype(np.uint64))
+    return (h >> np.uint64(11)).astype(np.float64) / float(1 << 53)
+
+
 def make_splits(cols: dict, cfg: dict) -> dict[str, np.ndarray]:
-    """50 / 25 / 25 train / val / test index arrays (the paper's split)."""
+    """50 / 25 / 25 train / val / test index arrays (the paper's split).
+
+    `train.split: hash` draws each event's split from its key (`event_uniform`) instead of permuting the loaded
+    event groups; without it every arm splits as before.
+    """
     tcfg = cfg["train"]
     seed = int(tcfg["seed"])
     n = len(cols["isTight"])
     all_idx = np.arange(n)
+
+    if tcfg.get("split") == "hash":
+        u = event_uniform(cols, seed)
+        t_frac = float(tcfg["test_size"])
+        v_hi = t_frac + (1. - t_frac) * float(tcfg["val_size"])
+        idx_te, idx_va, idx_tr = all_idx[u < t_frac], all_idx[(u >= t_frac) & (u < v_hi)], all_idx[u >= v_hi]
+        log.info("Split (hash of the event key): train=%d (%.0f%%) val=%d (%.0f%%) test=%d (%.0f%%)",
+                 len(idx_tr), 100 * len(idx_tr) / n, len(idx_va),
+                 100 * len(idx_va) / n, len(idx_te), 100 * len(idx_te) / n)
+        return {"train": idx_tr, "val": idx_va, "test": idx_te}
 
     keep, test = split_by_event(cols, float(tcfg["test_size"]), seed)
     idx_te = all_idx[test]
