@@ -74,7 +74,7 @@ python -m fakeflavor.evaluate --model fakeflavor/data/models/flavor_notag.json
 
 The original three feature sets are below. `features.py` now defines **eight**
 (`full`, `notag`, `noml`, `slim`, `nowp`, `direct`, `direct_map`, `local`) and
-`train.py` **four** targets (`flavor`, `genflavor`, `tight`, `origin`) —
+`train.py` **five** targets (`flavor`, `genflavor`, `tight`, `origin`, `bvsc`) —
 `RESULTS.md` is the authoritative list of both, and of every trained model.
 
 `train.py` also takes two row filters, both applied **before** the weighting and

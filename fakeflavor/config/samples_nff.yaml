@@ -3,7 +3,7 @@
 # Same producer as samples.yaml — SKNanoAnalyzer `fake` with
 # --userflags MakeTree — but tag `nff`, whose fillTreeRow does NOT apply the
 # MET<25 / MT<25 cut. That matters: the official MC fake-rate maps in
-# /data6/Users/snuintern2/fake/fr/fakerate_muon_*.json are measured in the
+# /data6/Users/snuintern2/fake/root/fr/fakerate_muon_*.json are measured in the
 # Inclusive region (away jet only, no MET/MT cut), and were verified to equal
 # our Mu8/Mu17-stitched Inclusive histogram to 1.000 in all 21 bins. A parquet
 # built from the bdtflav2 tag sits 2-20% below them and cannot be compared to
@@ -27,6 +27,16 @@ eras:
   - "2018"
 
 tag: nff
+
+# Written out rather than left to skim.py's default, so that this file and its
+# electron twin (samples_enff.yaml) can be read side by side. These ARE the
+# defaults — changing them changes the measurement.
+tree: mu
+stitch:
+  pt_col: mu_conept
+  paths:
+    - {name: Mu8,  pass: pass_mu8,  weight: w_mu8, upto: 30.0}
+    - {name: Mu17, pass: pass_mu17, weight: w_mu17}
 
 mc:
   QCD_MuEnriched:
