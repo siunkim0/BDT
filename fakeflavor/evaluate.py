@@ -353,6 +353,18 @@ def main() -> None:
     fig.savefig(out_dir / "confusion.png", dpi=300)
     plt.close(fig)
     log.info("Confusion (P(pred|true)):\n%s", np.round(cm, 3))
+    # the same matrix with the training weights (clipped), and its statistical uncertainty, for the analysis note
+    cmb, cme = np.zeros((n_classes, n_classes)), np.zeros((n_classes, n_classes))
+    for i, t in enumerate(classes):
+        wt = w_bal[y == t]
+        for j, k in enumerate(classes):
+            hit = (pred[y == t] == k).astype(float)
+            cmb[i, j] = (wt * hit).sum() / wt.sum()
+            cme[i, j] = np.sqrt((wt**2 * (hit - cmb[i, j])**2).sum()) / wt.sum()
+    (out_dir / "confusion.json").write_text(json.dumps({
+        "classes": [classes[c] for c in classes], "n": [int((y == c).sum()) for c in classes],
+        "pred_given_true": cmb.tolist(), "err": cme.tolist()}, indent=1))
+    log.info("Confusion, training weights:\n%s", np.round(cmb, 4))
 
     # 3. gain importance
     booster = model.get_booster()

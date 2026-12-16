@@ -510,6 +510,18 @@ assert len(FEATURES_KS78) == len(set(FEATURES_KS78)) == 78, \
 # 2024 (NanoAODv15): ks78 minus the two inputs NanoAODv15 does not carry, Muon_mvaTTH and Jet_qgl. As in Run 3,
 # jet_puIdDisc stays and is all-NaN (PUPPI jets have no pileup ID), so 75 inputs are live.
 FEATURES_KS76 = [f for f in FEATURES_KS78 if f not in ("mu_mvaTTH", "jet_qgl")]
+# the analysis-note set: ks76 without the all-NaN jet_puIdDisc and without jet_ptrel, the analyzer's own version of
+# mu_jetPtRelv2 (same quantity twice)
+FEATURES_KS74 = [f for f in FEATURES_KS76 if f not in ("jet_puIdDisc", "jet_ptrel")]
+assert len(FEATURES_KS74) == 74
+# the inputs of the sv1 fake-factor network, without and with Muon_jetNDauCharged (2026-12-01): does the charged
+# multiplicity add flavour information to the three inputs?
+FEATURES_SV1 = ["mu_conept", "mu_abseta", "sv_masssum"]
+FEATURES_SV1_NCH = FEATURES_SV1 + ["mu_jetNDauCharged"]
+# the inputs of the sv3 fake-factor network: sv1 plus the number of constituents of the source jet
+FEATURES_SV3 = FEATURES_SV1 + ["jet_nconst"]
+# sv1 plus dR(SV, jet), whose gain in the TT-trained ks74 (119.3) is close to that of jet_nconst (127.0) (2026-12-02)
+FEATURES_SV1_DRSV = FEATURES_SV1 + ["sv_dr_jet"]
 
 FEATURE_SETS = {
     "full": FEATURES_FULL,
@@ -527,6 +539,11 @@ FEATURE_SETS = {
     "cnosv": FEATURES_CNOSV,
     "ks78": FEATURES_KS78,
     "ks76": FEATURES_KS76,
+    "ks74": FEATURES_KS74,
+    "sv1": FEATURES_SV1,
+    "sv1_nch": FEATURES_SV1_NCH,
+    "sv3": FEATURES_SV3,
+    "sv1_drsv": FEATURES_SV1_DRSV,
 }
 
 # Branches present in the ntuple that are deliberately NOT features:

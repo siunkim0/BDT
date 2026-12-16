@@ -933,3 +933,169 @@ The input to the analysis note's FlavGain figure
   `jet_deepjet_cvb`, `jet_deepjet_cvl`, `mu_pfiso04`, `jet_muEF`, `sv_masssum`, `sv_pangle`, `sv_mass`,
   `mu_tkreliso`, `jet_chHEF`, `ev_awayjet_pt`, `mu_segmentComp`, `jet_muonSubtr`, `ev_awayjet_dphi`,
   `mu_dxysig`, … (18 in all; the full list is on page 3 of the PDF).
+
+
+## 19. The 2024 KS-feature model without the MET / M_T cut, 2026-11-29
+
+`MEASREG=0` `prep_ks.py ntuples_nff24wpks ntuples_nff24wpks_ks_nomet`, `train.yaml` unchanged. QCD 5,748,821 rows
+(b 3,870,432, c 1,560,333, uds 165,223, g 152,833), TT 1,338,037 (1,222,614 / 97,399 / 10,609 / 7,415).
+
+| model | b | c | uds | g | best iter |
+|---|---|---|---|---|---|
+| `flavor_ks76_qcd_r24wp_nomet` | .8805 | .8064 | .7789 | .7874 | 399 |
+| `flavor_ks76_ttlj_r24wp_nomet` | .9046 | .8156 | .7992 | .8491 | 251 |
+
+Selection outcome: `neuralff/RESULTS.md` §4an.
+
+**`ks74`, the analysis-note set (2026-11-29).** `ks76` without the all-NaN `jet_puIdDisc` and without `jet_ptrel`, the
+analyzer's own version of `mu_jetPtRelv2`. Same rows, split, seed and `train.yaml`.
+
+| model | b | c | uds | g | best iter |
+|---|---|---|---|---|---|
+| `flavor_ks74_qcd_r24wp_nomet` | .8806 | .8064 | .7793 | .7878 | 410 |
+| `flavor_ks74_ttlj_r24wp_nomet` | .9047 | .8162 | .7981 | .8506 | 247 |
+
+The gains of strongly correlated inputs move between the two trainings: `sv_masssum` 289.2 -> 471.9 while `sv_mass`
+235.3 -> 149.0, `jet_muEF` 159.6 -> 188.2. Selection outcome: `neuralff/RESULTS.md` §4ao.
+
+Confusion matrix of `flavor_ks74_qcd_r24wp_nomet` on its test sample (2026-11-30; argmax of the class-balanced
+probabilities, training weights, P(pred | true) in %, statistical uncertainty at most 0.7). `evaluate.py` writes it to
+`plots/flavor_ks74_nomet/flavor_ks74_qcd_r24wp_nomet/confusion.json`; AUCs of the same rows reproduce the table above.
+
+| true \ predicted | b | c | uds | g | same, training sample (diagonal) |
+|---|---|---|---|---|---|
+| b | 62.8 | 23.7 | 6.5 | 7.0 | 63.5 |
+| c | 14.6 | 61.7 | 12.1 | 11.6 | 63.4 |
+| uds | 5.3 | 20.0 | 47.5 | 27.2 | 61.1 |
+| g | 6.2 | 17.5 | 28.6 | 47.8 | 63.3 |
+
+Overtrained in uds and g: training / test AUC .8899 / .8806 (b), .8336 / .8064 (c), .8561 / .7793 (uds),
+.8648 / .7878 (g). b and c hold.
+
+Permutation importance on the same test sample (one-off, 2 permutations per variable, rise of the class-balanced log
+loss, 1.0010 unpermuted): Spearman correlation with the gain 0.83 over the 74 variables. `sv_masssum` is 5th by gain,
+25th by total gain and 22nd by permutation (+0.0017; DeepJet CvL +0.277, soft MVA +0.189, CvB +0.175, DeepJet b +0.135),
+because the DeepJet scores carry most of the same information. Admissible and above the transfer median, by permutation:
+`jet_mass` (+0.0024, transfer 19.8), `jet_nconst` (+0.0020, 20.0), `sv_masssum` (+0.0017, 72.7), `sv_mass` (+0.0014, 67.5).
+
+## 20. Does Jet N_charged add flavour information to the three inputs of `sv1`? 2026-12-01
+
+Feature sets `sv1` (conePt, |eta|, Sigma m_SV) and `sv1_nch` (+ `mu_jetNDauCharged`), same rows, split, seed and `train.yaml` as
+§19, trained on QCD and, as a control, on TT. Reference for size: `ks74` (§19). Models `flavor_{sv1,sv1_nch}_{qcd,ttlj}_r24wp_nomet`,
+plots `plots/flavor_sv1_nomet/confusion_{qcd,ttlj}_sv1_vs_sv1_nch.{pdf,png}`. `mu_jetNDauCharged` has gain rank 17 in the QCD-trained
+`ks74` (148.2) and 2 in the TT-trained one (549.2); mean 2.2 in QCD (`jet_nconst` 7.2).
+
+P(pred | true) in %, class-balanced, held-out test sample (statistical uncertainty at most 0.7 in QCD, 1.5 in TT):
+
+| QCD, true \ predicted | b | c | uds | g | `sv1_nch`: b | c | uds | g |
+|---|---|---|---|---|---|---|---|---|
+| b | 41.0 | 11.4 | 15.8 | 31.8 | 40.9 | 16.0 | 16.5 | 26.6 |
+| c | 10.9 | 20.1 | 26.6 | 42.4 | 10.8 | 27.8 | 27.1 | 34.3 |
+| uds | 3.4 | 17.9 | 33.8 | 44.9 | 3.3 | 22.7 | 36.2 | 37.8 |
+| g | 4.4 | 14.5 | 22.3 | 58.7 | 4.4 | 17.8 | 23.9 | 53.9 |
+
+| TT, true \ predicted | b | c | uds | g | `sv1_nch`: b | c | uds | g |
+|---|---|---|---|---|---|---|---|---|
+| b | 49.0 | 21.2 | 16.9 | 13.0 | 49.3 | 16.5 | 19.1 | 15.1 |
+| c | 11.5 | 36.8 | 29.7 | 22.0 | 11.8 | 26.2 | 30.1 | 31.9 |
+| uds | 5.5 | 31.9 | 35.2 | 27.4 | 5.6 | 22.2 | 34.2 | 37.9 |
+| g | 6.4 | 21.1 | 32.7 | 39.8 | 6.3 | 7.8 | 21.1 | 64.8 |
+
+- QCD, mean diagonal 38.40 -> 39.70 (`ks74` 54.92), paired +1.30 +- 0.20 (stat); seeds 1, 2: +1.30, +1.33. Diagonal: b -0.06 +- 0.02,
+  c +7.71 +- 0.19, uds +2.3 +- 0.5 (seeds -0.2, -0.3), g -4.8 +- 0.6. AUC b .7029 -> .7113, c .5833 -> .6042, uds .6326 -> .6412,
+  g .6420 -> .6698. b -> b and c -> b do not change; c -> c takes its muons from c -> g.
+- TT, mean diagonal 40.18 -> 43.63, +3.4 +- 0.5 (seeds +3.4, +2.9): g +25.1 +- 1.8, c -10.6 +- 0.3, b +0.3. The gain rank 2 in TT comes
+  from g, 1,462 of 267,607 test muons that the class balance gives 1/4 of the weight: 55% of them have N_charged = 1 (b 17%, c 31%).
+  In QCD the g distribution is that of b (27% at 1 for both).
+- QCD-trained models on all TT rows: mean diagonal 37.51 -> 36.32 (seeds -1.2, -1.1, -1.5; c +5.9, g -10.5), AUC b .7158 -> .6962,
+  c .6055 -> .5802, uds .5828 -> .5936, g .6111 -> .5599 (all three seeds same sign).
+- N_charged is below the transfer median (18.66, median 19.45, rank 57 of 74) and tracks the isolation: tight fraction
+  .458 / .306 / .213 / .157 for N_charged = 1..4 in QCD, .373 / .248 / .161 / .109 in TT. No closure was computed.
+
+Decision (2026-12-01): N_charged stays out, the inputs of the network remain `sv1`.
+
+Same test for `jet_nconst` (sv1 + N_const, one-off models in the scratchpad, 3 seeds): QCD test mean diagonal +1.5 / +1.3 / +1.3
+(uds +9.6 / +8.7 / +6.1, c -1.5 / -2.2 / -1.2, b 0); AUC b +.006, c +.002, uds +.019, g +.028. QCD-trained on all TT rows: mean
+diagonal -0.4 / -0.4 / -0.7 (g -7.7 / -6.7 / -6.7), AUC b +.023 / +.023 / +.021, c 0, uds +.002, g -.050. TT-trained, TT test:
+42.57 (`sv1` 40.18, `sv1_nch` 43.63). In the TT-trained `ks74`, 16 variables have a larger gain than N_const (127.0): all are
+excluded kinds, conePt, or below the transfer median. Gain of N_const 129.8 (QCD) and 127.0 (TT); of Sigma m_SV 471.9 and 113.8.
+
+## 21. More inputs from the overlap of the two gain rankings, blind flavour test, 2026-12-01
+
+Proposal: conePt, |eta|, Sigma m_SV, N_const, jet mass, muon phi. Among the 15 admissible variables above 19.6 (`neuralff/RESULTS.md`
+§4aq), the top n of the QCD and of the TT gain have in common: n = 3, 4 `sv_masssum`, `jet_nconst`; n = 5 also `jet_mass`; n = 6 also
+`sv_mass` and `mu_phi` (the proposal has no `sv_mass`). Rule fixed before the run: better on the QCD test by more than 3 times the
+change from `mu_phi` (null control) and the seed scatter, and not worse on TT for the QCD-trained model. No fake factor, no closure.
+
+QCD-trained flavour BDTs, §20 setup, 3 seeds (42, 1, 2), one-off models in the scratchpad; differences to `sv1`, mean over seeds:
+
+| added to `sv1` | QCD test: mean AUC (x100) | 1000 x log loss | all TT: mean AUC | AUC b / g | 1000 x log loss |
+|---|---|---|---|---|---|
+| `mu_phi` | -0.01 | -0.1 (sd 0.2) | -0.02 | -0.1 / 0.0 | -0.2 (1.0) |
+| `jet_nconst` | +1.37 | -10.7 (0.5) | -0.60 | +2.2 / -4.9 | +23.2 (1.6) |
+| `jet_mass` | +1.49 | -11.7 (0.6) | -0.83 | +2.0 / -4.2 | +21.8 (1.5) |
+| `jet_nconst`, `jet_mass` | +1.90 | -14.7 (0.5) | -0.30 | +2.9 / -4.7 | +22.4 (1.3) |
+| the same + `mu_phi` (the proposal) | +1.85 | -14.3 (0.3) | -0.35 | +2.9 / -4.9 | +23.9 (0.6) |
+| the same + `sv_mass` instead of phi | +1.90 | -15.0 (0.5) | -0.39 | +2.7 / -4.9 | +22.4 (0.8) |
+| the same + both | +1.89 | -14.9 (0.3) | -0.39 | +2.7 / -4.9 | +23.6 (2.1) |
+
+- `sv1`: QCD mean AUC 64.04, log loss 1.2747; TT 62.89, 1.2923. Seed scatter of the mean AUC 0.02-0.11.
+- `mu_phi` adds nothing and on top of the two others it makes the QCD log loss worse by 0.4 +- 0.3. FR against phi in four ranges:
+  0.312-0.314 in QCD, 0.208-0.210 in TT. `sv_mass` on top of the two: -0.3 +- 0.1. `jet_mass` on top of `jet_nconst`: -4.0 +- 0.5 in
+  QCD, -0.9 +- 0.4 in TT (Spearman with `jet_nconst` 0.81 / 0.82, with `jet_pt` 0.81 / 0.83).
+- The transfer condition fails for every set with `jet_nconst` or `jet_mass`: log loss on TT +22 (seed scatter 1-2). All of it is g
+  (0.55% of the TT muons, 1/4 of the class-balanced weight). Per class on TT, 1000 x log loss change (b, c, uds, g): `jet_nconst` -3.7,
+  -2.3, +3.1, +95.8; with `jet_mass` -0.2, -12.4, +7.9, +94.1; `jet_mass` alone +3.2, -5.5, +12.2, +77.5; the proposal -0.8, -14.4,
+  +9.9, +100.8. The AUC of b improves by 2 to 3, of c by -1.1 (`jet_mass` alone) to +0.4.
+- Blindness: the closure of the network with `jet_nconst` (`sv3`, 1.011 in TT) was known before this rule.
+
+## 22. Flavour BDT with N_const added to the three inputs of `sv1`: QCD test, 2026-12-01
+
+Selection rule of the analysis note, decided by the user on 2026-12-01: `sv_masssum` is the first admissible variable above the
+19.6 transfer requirement in the gain of the QCD-trained `ks74`, `jet_nconst` is the first one in that of the TT-trained `ks74`
+(§20, `neuralff/RESULTS.md` §4aq), and `jet_nconst` must improve the QCD flavour classification. Two flavour BDTs, §20 setup
+(`sv1` and `sv3` = `sv1` + `jet_nconst`, QCD training, 3 seeds 42, 1, 2; seed 42 saved as `flavor_{sv1,sv3}_qcd_r24wp_nomet`, the
+sv1 one is byte-identical to the 12:36 model). Test sample = the 20% of the same seed, identical for both (`cmp.py` asserts it).
+Pass rule fixed before the run: mean diagonal up in every seed, by more than 3 times the seed sd.
+
+| seed | mean diagonal sv1 -> sv3 | paired difference (stat) | diagonal differences b / c / uds / g | AUC differences b / c / uds / g (x100) | log loss |
+|---|---|---|---|---|---|
+| 42 | 38.40 -> 39.89 | +1.49 +- 0.20 | -0.05 / -1.53 / +9.54 / -1.99 | +0.61 / +0.29 / +1.85 / +3.03 | 1.2734 -> 1.2624 |
+| 1 | | +1.34 +- 0.21 | +0.03 / -2.24 / +8.69 / -1.12 | +0.56 / +0.16 / +1.81 / +2.56 | 1.2733 -> 1.2632 |
+| 2 | | +1.28 +- 0.20 | +0.01 / -1.22 / +6.13 / +0.22 | +0.53 / +0.10 / +2.14 / +2.85 | 1.2775 -> 1.2664 |
+
+- The mean diagonal rises in every seed (+1.3 to +1.5, seed sd 0.11; §20 gave the same for the one-off models). The rise
+  comes from uds alone (+6.1 to +9.5); c falls by 1.2 to 2.2, g changes by -2.0 to +0.2, and b does not change. All four AUCs
+  and the log loss improve in every seed.
+- Seed 42 confusion (true b, c, uds, g, rows; predicted b, c, uds, g, columns), `sv1` -> `sv3`:
+  b 41.0 11.4 15.8 31.8 -> 40.9 10.9 20.9 27.2; c 10.9 20.1 26.6 42.4 -> 10.8 18.6 33.9 36.7;
+  uds 3.4 17.9 33.8 44.9 -> 3.4 16.2 43.4 37.0; g 4.4 14.5 22.3 58.7 -> 4.3 13.0 26.0 56.7.
+- Selected inputs of the analysis note: conePt, abs(eta), Sigma m_SV, N_const. These are the `sv3` network of 2024 (`nff_qcd24wp_sv3`).
+- Not used to decide: the closure of `sv3` (1.011 in TT, §4ai of `neuralff/RESULTS.md`) was already known, and §21 shows that the
+  QCD-trained model with `jet_nconst` has a higher log loss on TT. Neither enters the rule.
+- Scripts: `neuralff/context/session_2026-12/flavour_nconst/`.
+
+## 23. Flavour BDT with dR(SV, jet) added to the three inputs of `sv1`: QCD test, 2026-12-02
+
+Question of the user: in the gain of the TT-trained `ks74` for the 15 variables that pass (note Figure 10), `jet_nconst` (127.0)
+and `sv_dr_jet` (119.3) are close. Does `sv_dr_jet` improve the QCD flavour classification as `jet_nconst` does (§22)? Same setup
+as §22 (`sv1_drsv` = `sv1` + `sv_dr_jet`, QCD training, seeds 42, 1, 2; seed 42 saved as `flavor_sv1_drsv_qcd_r24wp_nomet`; the
+`sv1` and `sv3` models of seeds 1, 2 are those of §22). Same test sample for all three sets (`cmp.py` asserts it). Pass rule of §22,
+fixed before the run: mean diagonal up in every seed, by more than 3 times the seed sd. `sv_dr_jet` is NaN for the 61.8% of QCD
+muons without an SV (XGBoost missing value), 0 to 0.40 otherwise.
+
+| seed | mean diagonal sv1 -> sv1_drsv | paired difference (stat) | diagonal differences b / c / uds / g | AUC differences b / c / uds / g (x100) | log loss | sv3 - sv1 (§22) |
+|---|---|---|---|---|---|---|
+| 42 | 38.40 -> 38.53 | +0.13 +- 0.08 | -1.51 / +0.95 / -0.01 / +1.11 | +0.11 / +1.14 / +0.12 / +0.10 | 1.2734 -> 1.2694 | +1.49 +- 0.20 |
+| 1 | 38.60 -> 38.94 | +0.34 +- 0.09 | -1.25 / +0.70 / +0.43 / +1.47 | +0.14 / +1.08 / +0.14 / +0.23 | 1.2733 -> 1.2687 | +1.34 +- 0.21 |
+| 2 | 38.49 -> 38.78 | +0.29 +- 0.09 | -1.41 / +1.53 / +0.30 / +0.75 | +0.11 / +1.03 / +0.03 / +0.20 | 1.2775 -> 1.2733 | +1.28 +- 0.20 |
+
+- Fails the rule: +0.25 on average, seed sd 0.11, and seed 42 gives +0.13 < 3 sd. N_const gives +1.37 (§22), about 5 times more.
+- The pattern differs from N_const: `sv_dr_jet` moves b to c and g (b -1.3 to -1.5, c +0.7 to +1.5, g +0.8 to +1.5, uds about 0)
+  and raises mainly the c AUC (+1.0 to +1.1), while N_const raises uds (+6 to +10) and the uds and g AUCs. The log loss falls by
+  0.004 with `sv_dr_jet` and by 0.011 with N_const.
+- The `sv3 - sv1` lines reproduce §22 to the last digit (check of `cmp.py`).
+- Figure: `hi/track/Tools/plots/v22_Run2/ks_cvm/ks_binbybin_QCDvsTTLJ_2024_KS_nomet_x2/root_confusion_sv1_sv1_drsv.pdf`, drawn by
+  `PAIR=sv1_drsv RUN=2024_nomet YDEF=invcvm XB=_x2 ONLY=root python build_gain_score.py` (container). `PAIR` defaults to `sv3`, and that
+  redraw is identical to note Figure 12 after the `gs` font embedding of `make_figures.sh`.
+- Scripts: `neuralff/context/session_2026-12/flavour_drsv/` (`run.sh <work> <gpu>`, `cmp.py <work> <work of flavour_nconst>`).
