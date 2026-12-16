@@ -220,7 +220,14 @@ class StackedCanvas():
         CMS.SetCmsTextFont(config.get("cmsTextFont", 61))
         if "lumi" in config:
             CMS.SetLumi(config["lumi"])
+        # SetLumi always appends "fb^{-1}"; lumiText replaces the text in front of the energy, without a unit.
+        if "lumiText" in config:
+            CMS.cmsstyle.cms_lumi = config["lumiText"]
         self.canv = CMS.cmsDiCanvas("", config["xRange"][0], config["xRange"][-1], ymin, ymax, config["yRange"][0], config["yRange"][1], config["xTitle"], config["yTitle"], config.get("ratioTitle", "Data / Pred"), square=True, iPos=11, extraSpace=0)
+        # ROOT ends the right-aligned lumiText short of the frame; lumiTextDX (pad NDC) moves it onto the line.
+        for prim in self.canv.cd(1).GetListOfPrimitives():
+            if "lumiText" in config and prim.InheritsFrom("TLatex") and prim.GetTitle().startswith(config["lumiText"]):
+                prim.SetX(prim.GetX() + config.get("lumiTextDX", 0.))
         self.dataLabel = config.get("dataLabel", "Data")
         self.systLabel = config.get("systLabel", "Stat+Syst")
         # Legend box in pad NDC: (x1, y1, x2, y2), (0,0) = bottom-left of the

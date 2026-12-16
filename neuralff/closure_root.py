@@ -151,10 +151,10 @@ _M3LBINS = np.arange(0., 410., 10.)         # [0, 400] in 10 GeV, trilepton mass
 VARS_TRILEP = {
     "pair_lowM_mass":  (_MASSBINS, "M(#mu^{+}#mu^{-})_{<} [GeV]"),
     "pair_highM_mass": (_MASSBINS, "M(#mu^{+}#mu^{-})_{>} [GeV]"),
-    "nonprompt_pt":    (_MASSBINS, "p_{T}(l^{fake}) [GeV]"),
+    "nonprompt_pt":    (_MASSBINS, "p_{T}^{corr}(#mu^{fake}) [GeV]"),
     "ZCand_mass":      (_MASSBINS, "M(#mu^{+}#mu^{-}) closest to m_{Z} [GeV]"),
     "nZCand_mass":     (_MASSBINS, "M(#mu^{+}#mu^{-}) other pair [GeV]"),
-    "nonprompt_eta":   (_ETABINS,  "#eta(l^{fake})"),
+    "nonprompt_eta":   (_ETABINS,  "#eta(#mu^{fake})"),
     # Not in Fig. 50. Added for the DY closure, where the OS pair closest to
     # m_Z is a real Z: its mass is the region's own sanity check and its pT is
     # the recoil the fake muon lives beside. Both have been branches since the
@@ -2499,8 +2499,7 @@ def draw_cms(args) -> None:
     # era_display()'s body and so knew only about §4l -- which is exactly how it
     # came to raise KeyError on the first tune page it was handed.
     shown = era_display(lab) or era
-    lumi = shown if lu is None else "%s, %s" % (
-        shown, ("%.0f" % lu) if lu >= 100 else ("%.1f" % lu))
+    lumi = shown if lu is None else "%s, %g" % (shown, lu)   # the framework's value as it is, e.g. 108.95 for 2024
     energy = 13.6 if era in RUN3_ERAS else 13
 
     def th1(name, edges, y, ye):
@@ -2559,12 +2558,15 @@ def draw_cms(args) -> None:
             # longer entries need the legend box moved left.
             elabel = "Expected"
             if getattr(args, "simulation", False):
-                cfg["cmsText"] = "CMS #scale[0.76]{#font[52]{Simulation}}"
+                cfg["cmsText"] = "CMS #scale[0.76]{#font[52]{Simulation Preliminary}}"
                 cfg["cmsTextFont"] = 62
                 cfg["extraText"] = ""
                 cfg["dataLabel"] = "MC, Observed"
                 cfg["legend"] = (0.62, 0.58, 0.94, 0.88)
                 elabel = "MC, Expected"
+            if getattr(args, "prescaled", False):
+                cfg["lumiText"] = f"{shown}, Prescaled"
+                cfg["lumiTextDX"] = 0.0165
             cv = StackedCanvas(obs, {elabel: exp}, cfg)
             cv.drawPadUp()
             # 4-digit y labels collide with the axis title on a square pad.
@@ -3262,10 +3264,196 @@ def flavour_draw(args) -> None:
     print(f"[saved] {dest}")
 
 
+TRAINRES_SPLITS = ("train", "test")
+TRAINRES_F_EDGES = np.linspace(0.0, 1.0, 51)
+TRAINRES_ROC_GRID = np.linspace(0.0, 1.0, 501)
+
+
+def trainres_dump(args) -> None:
+    """Pass 1 of the training-result figures (venv): one model's loss history,
+    and its ROC curve and output f on the training and test splits, to --npz.
+
+    The splits are the ones stored in the model bundle, so the test numbers must
+    reproduce the meta.json ones; they are checked here before anything is
+    written. Losses and AUCs use train.py's own loss_fn and weighted_auc.
+    """
+    import json
+    import torch
+    from sklearn.metrics import roc_curve
+    from . import data as D
+    from .fakefactor import FakeFactor
+    from .train import loss_fn, weighted_auc
+
+    arm = args.arms.split(",")[0]
+    path = Path(args.models) / f"nff_{args.source}_{arm}.pt"
+    meta = json.loads(path.with_suffix(".meta.json").read_text())
+    ff = FakeFactor(path, device="cpu")
+    cols = D.load(Path(args.source_ntuples), ff.cfg, ff.feature_set)
+    n = len(cols["isTight"])
+    if n != meta["n_rows"]:
+        raise SystemExit(f"{args.source_ntuples}: {n} rows, the model was trained on {meta['n_rows']}")
+    y = np.asarray(cols["isTight"]).astype(np.float32)
+    w = (np.asarray(cols["weight"], dtype=np.float64) / ff.weight_scale).astype(np.float32)
+    reg = float(meta["train_config"].get("reg_lambda", 0.) or 0.)
+    qclamp = float(meta["train_config"].get("q_clamp", 0.) or 0.)
+
+    h = meta["history"]
+    out = {"hist_epoch": np.array([r["epoch"] for r in h]),
+           "hist_train": np.array([r["train_loss"] for r in h]),
+           "hist_val": np.array([r["val_loss"] for r in h]),
+           "best_epoch": np.array([meta["best_epoch"]]),
+           "meta_val_loss": np.array([meta["val_loss"]]),
+           "meta_test_loss": np.array([meta["test_loss"]]),
+           "meta_test_auc": np.array([meta["test_auc"]]),
+           "f_edges": TRAINRES_F_EDGES, "roc_fpr": TRAINRES_ROC_GRID,
+           "n_negative_weight": np.array([int((w < 0).sum())]),
+           "label": np.array([f"nff_{args.source}_{arm}"])}
+    rng = np.random.default_rng(12345)
+    for s in TRAINRES_SPLITS:
+        idx = ff.splits[s]
+        q = ff.logit({k: v[idx] for k, v in cols.items()})
+        ys, ws = y[idx], w[idx]
+        loss = loss_fn(torch.from_numpy(q), torch.from_numpy(ys),
+                       torch.from_numpy(ws), reg, qclamp).item()
+        # Statistical error of a weighted mean of per-row losses.
+        q64, y64, w64 = q.astype(np.float64), ys.astype(np.float64), ws.astype(np.float64)
+        per_row = np.logaddexp(0., q64) - y64 * q64
+        mean = (w64 * per_row).sum() / w64.sum()
+        loss_err = np.sqrt((w64 ** 2 * (per_row - mean) ** 2).sum()) / w64.sum()
+        auc = weighted_auc(ys, q, ws)
+        boot = [weighted_auc(ys[b], q[b], ws[b])
+                for b in (rng.integers(0, len(idx), len(idx)) for _ in range(args.trainres_boot))]
+        fpr, tpr, _ = roc_curve(ys, q, sample_weight=np.abs(ws))
+        f = 1.0 / (1.0 + np.exp(-q64))
+        out.update({f"n_{s}": np.array([len(idx)]),
+                    f"loss_{s}": np.array([loss]), f"loss_err_{s}": np.array([loss_err]),
+                    f"auc_{s}": np.array([auc]), f"auc_err_{s}": np.array([np.std(boot, ddof=1)]),
+                    f"roc_tpr_{s}": np.interp(TRAINRES_ROC_GRID, fpr, tpr)})
+        for name, m in (("tight", ys == 1), ("lnt", ys == 0)):
+            hw = np.histogram(f[m], bins=TRAINRES_F_EDGES, weights=w64[m])[0]
+            hw2 = np.histogram(f[m], bins=TRAINRES_F_EDGES, weights=w64[m] ** 2)[0]
+            out[f"f_{name}_{s}"] = hw / w64[m].sum()
+            out[f"f_{name}_err_{s}"] = np.sqrt(hw2) / w64[m].sum()
+        print(f"[{s}] rows {len(idx)}  loss {loss:.6f} +- {loss_err:.6f}  "
+              f"AUC {auc:.6f} +- {out[f'auc_err_{s}'][0]:.6f} ({args.trainres_boot} bootstraps)")
+    print(f"[meta] best epoch {meta['best_epoch']}  val loss {meta['val_loss']:.6f}  "
+          f"test loss {meta['test_loss']:.6f}  test AUC {meta['test_auc']:.4f}")
+    ok = (f"{out['loss_test'][0]:.6f}" == f"{meta['test_loss']:.6f}"
+          and f"{out['auc_test'][0]:.4f}" == f"{meta['test_auc']:.4f}")
+    print("GATE " + ("PASS" if ok else "FAIL") + ": test loss and AUC against the meta.json")
+    if not ok:
+        raise SystemExit(1)
+    Path(args.npz).parent.mkdir(parents=True, exist_ok=True)
+    np.savez(args.npz, **out)
+    print(f"[saved] {args.npz}")
+
+
+def trainres_draw(args) -> None:
+    """Pass 2 of the training-result figures (container, ROOT + cmsstyle), in the
+    look of the --draw-cms closure figures: loss versus epoch, ROC on the training
+    and test samples, and f for tight and loose-not-tight muons."""
+    import ROOT
+    import cmsstyle as CMS
+    ROOT.gROOT.SetBatch(True)
+    d = np.load(args.npz)
+    outdir = Path(args.out)
+    outdir.mkdir(parents=True, exist_ok=True)
+    CMS.SetEnergy(13.6)
+    CMS.SetExtraText("")
+    CMS.SetCmsText("CMS #scale[0.76]{#font[52]{Simulation Preliminary}}")
+    CMS.SetCmsTextFont(62)
+    CMS.cmsstyle.cms_lumi = "2024"
+    blue, red = ROOT.TColor.GetColor("#5790fc"), ROOT.TColor.GetColor("#e42536")
+    grey = ROOT.kGray + 2
+    keep = []
+
+    def graph(x, y):
+        g = ROOT.TGraph(len(x), np.asarray(x, dtype="float64"), np.asarray(y, dtype="float64"))
+        keep.append(g)
+        return g
+
+    def save(c, name):
+        c.cd()
+        c.RedrawAxis()
+        dest = outdir / name
+        c.SaveAs(str(dest))
+        print(f"[saved] {dest}")
+
+    # (a) loss versus epoch, best epoch marked
+    ep, tr, va = d["hist_epoch"], d["hist_train"], d["hist_val"]
+    best = float(d["best_epoch"][0])
+    lo, hi = float(min(tr.min(), va.min())), float(max(tr.max(), va.max()))
+    y0, y1 = lo - 0.05 * (hi - lo), hi + 0.55 * (hi - lo)
+    c = CMS.cmsCanvas("trainres_loss", float(ep[0]), float(ep[-1]) + 1., y0, y1,
+                      "Epoch", "Loss", square=True, iPos=11, extraSpace=0.02)
+    CMS.GetcmsCanvasHist(c).GetYaxis().SetNdivisions(505)
+    line = ROOT.TLine(best, y0, best, lo + 0.75 * (hi - lo))
+    CMS.cmsDrawLine(line, lcolor=grey, lstyle=ROOT.kDashed, lwidth=2)
+    gt, gv = graph(ep, tr), graph(ep, va)
+    CMS.cmsDraw(gt, "L", msize=0., lcolor=blue, lwidth=3)
+    CMS.cmsDraw(gv, "L", msize=0., lcolor=red, lwidth=3, lstyle=ROOT.kDashed)
+    leg = CMS.cmsLeg(0.40, 0.66, 0.90, 0.86, textSize=0.036)
+    leg.AddEntry(gt, "Training sample", "L")
+    leg.AddEntry(gv, "Validation sample", "L")
+    leg.AddEntry(line, "Lowest validation loss", "L")
+    save(c, "trainres_loss.png")
+
+    # (b) ROC on the training and test samples, with the event weights
+    x = d["roc_fpr"]
+    c = CMS.cmsCanvas("trainres_roc", 0., 1., 0., 1.05, "Loose-not-tight efficiency",
+                      "Tight efficiency", square=True, iPos=11, extraSpace=0.02)
+    diag = ROOT.TLine(0., 0., 1., 1.)
+    CMS.cmsDrawLine(diag, lcolor=grey, lstyle=ROOT.kDotted, lwidth=2)
+    g_tr, g_te = graph(x, d["roc_tpr_train"]), graph(x, d["roc_tpr_test"])
+    CMS.cmsDraw(g_tr, "L", msize=0., lcolor=blue, lwidth=4)
+    CMS.cmsDraw(g_te, "L", msize=0., lcolor=red, lwidth=2, lstyle=ROOT.kDashed)
+    leg = CMS.cmsLeg(0.36, 0.16, 0.92, 0.30, textSize=0.038)
+    leg.AddEntry(g_tr, "Training sample, AUC = %.4f" % d["auc_train"][0], "L")
+    leg.AddEntry(g_te, "Test sample, AUC = %.4f" % d["auc_test"][0], "L")
+    save(c, "trainres_roc.png")
+
+    # (c) the output f, tight and loose-not-tight, training against test
+    edges = np.asarray(d["f_edges"], dtype="float64")
+    filled = np.nonzero(sum(d[f"f_{n}_{s}"] for n in ("tight", "lnt")
+                            for s in TRAINRES_SPLITS))[0]
+    xmax = float(edges[min(filled[-1] + 2, len(edges) - 1)])
+    ymax = 1.8 * max(float(d[f"f_{n}_{s}"].max()) for n in ("tight", "lnt")
+                     for s in TRAINRES_SPLITS)
+    width = float(edges[1] - edges[0])
+    c = CMS.cmsCanvas("trainres_output", 0., xmax, 0., ymax, "Network output #it{f}",
+                      "Fraction / %g" % width, square=True, iPos=11,
+                      extraSpace=0.02)
+    CMS.GetcmsCanvasHist(c).GetYaxis().SetNdivisions(505)
+    leg = CMS.cmsLeg(0.36, 0.58, 0.88, 0.82, textSize=0.032)
+    for name, col, text in (("tight", red, "Tight"), ("lnt", blue, "Loose-not-tight")):
+        h = {}
+        for s in TRAINRES_SPLITS:
+            hh = ROOT.TH1D(f"f_{name}_{s}", "", len(edges) - 1, edges)
+            hh.Sumw2()
+            for i, (v, e) in enumerate(zip(d[f"f_{name}_{s}"], d[f"f_{name}_err_{s}"]), 1):
+                hh.SetBinContent(i, float(v))
+                hh.SetBinError(i, float(e))
+            keep.append(hh)
+            h[s] = hh
+        CMS.cmsDraw(h["train"], "HIST", msize=0., lcolor=col, lwidth=3, fstyle=0)
+        CMS.cmsDraw(h["test"], "PE", marker=20, msize=0.9, mcolor=col, lcolor=col)
+        leg.AddEntry(h["train"], f"{text}, training sample", "L")
+        leg.AddEntry(h["test"], f"{text}, test sample", "PE")
+    save(c, "trainres_output.png")
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--dump", action="store_true", help="pass 1, needs the venv")
     p.add_argument("--draw", action="store_true", help="pass 2, needs ROOT")
+    p.add_argument("--trainres-dump", action="store_true",
+                   help="training-result pass 1 (venv): loss history, ROC and f "
+                        "on the train and test splits of nff_<source>_<first of --arms>, to --npz. Reads --models and --source-ntuples.")
+    p.add_argument("--trainres-boot", type=int, default=30,
+                   help="--trainres-dump only: bootstrap resamples for the AUC error")
+    p.add_argument("--trainres-draw", action="store_true",
+                   help="training-result pass 2 (container): the three CMS-style "
+                        "figures of --npz, into --out")
     p.add_argument("--draw-cms", action="store_true",
                    help="pass 2 in the AN-25-154 Fig. 51 style (plotter.py's "
                         "cmsstyle StackedCanvas) instead of Plotter.py's "
@@ -3364,8 +3552,10 @@ def main() -> None:
                    help="--channel 3mu_z / 3mu_zraw: require dR(FR muon, each other muon) > this "
                         "(default 0 = off; closnff has no lepton-lepton dR cut)")
     p.add_argument("--simulation", action="store_true",
-                   help="--draw-cms: 'CMS Simulation' on one line with no 'Work in "
+                   help="--draw-cms: 'CMS Simulation Preliminary' on one line with no 'Work in "
                         "progress', and the legend reads 'MC, Observed' / 'MC, Expected'")
+    p.add_argument("--prescaled", action="store_true",
+                   help="--draw-cms: '<era>, Prescaled' in place of '<era>, <lumi> fb^-1' (Mu8 / Mu17 selections)")
     p.add_argument("--legend-arms", action="store_true",
                    help="--summary: label each neural arm by its name instead of "
                         "the bare 'neural' (for figures with several neural arms)")
@@ -3543,6 +3733,10 @@ def main() -> None:
         datamc_dump(args)
     elif args.datamc_draw:
         datamc_draw(args)
+    elif args.trainres_dump:
+        trainres_dump(args)
+    elif args.trainres_draw:
+        trainres_draw(args)
     elif args.dump:
         dump_trilepton(args) if args.trilepton else dump(args)
     elif args.draw:
