@@ -1,0 +1,61 @@
+# The D24B twin of samples_nff24data.yaml (same samples, select, stitch): the 2026-12-17 production for the away-jet
+# b-tag (AwayJetB) and away-jet pT (AwayJetPt20) systematics. fake.cc now tags with UParT medium (0.1272 in 2024) and
+# writes ev_awayjet_btagmax (away jets above 40 GeV) and ev_jet40_btagmax (any cleaned jet above 40 GeV); the tree
+# keeps rows with an away jet above 20 GeV, and the skim's away40 cut drops them again. Production:
+#   --userflags MakeTree,MatchWP,KS,D24B (scripts/submission/fake.sh, 2026-12-17)
+#   V15_FLAGS=MatchWP_KS_D24B V15_TAG=nff24btag python neuralff/context/session_2026-11/v15_to_ttree.py <the globs below>
+#   $V -m fakeflavor.skim --config fakeflavor/config/samples_nff24btag.yaml --out fakeflavor/data/ntuples_nff24btag \
+#       --data --keep-all-flavors
+# The rows and every D24 column but ev_nawayjetb40 equal ntuples_nff24data (btagsyst/btag_dump.py --check-d24).
+#
+select:
+  all:
+    - [ev_met, "<", 25.]
+    - [ev_mt, "<", 25.]
+
+ntuple_root: fakeflavor/data/v15_ttree
+
+eras:
+  - "2024"
+
+tag: nff24btag
+
+tree: mu
+stitch:
+  pt_col: mu_conept
+  paths:
+    - {name: Mu8,  pass: pass_mu8,  weight: w_mu8, upto: 30.0}
+    - {name: Mu17, pass: pass_mu17, weight: w_mu17}
+
+mc:
+  DY:
+    glob: "DYto2Mu_MLL*.root"
+    prompt: true
+  WtoMuNu:
+    glob: "WtoMuNu_*J.root"
+    prompt: true
+  WtoTauNu:
+    glob: "WtoTauNu_*J.root"
+    prompt: true
+  TTLJ:
+    glob: "TTLJ_powheg.root"
+    prompt: true
+  TTLL:
+    glob: "TTLL_powheg.root"
+    prompt: true
+  ST:
+    glob: "ST_*.root"
+    prompt: true
+  WW:
+    glob: "WWto2L2Nu.root"
+    prompt: true
+  WZ:
+    glob: "WZto3LNu.root"
+    prompt: true
+  ZZ:
+    glob: "ZZto4L.root"
+    prompt: true
+
+data:
+  Muon:
+    glob: "Muon[01]_*.root"

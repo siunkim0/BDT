@@ -4,8 +4,9 @@
 # FR_PromptUp, FR_PromptDown, FR_AwayJetPt30/60), the NF per path in the log, the plots in .../2024_data_nf/plots.
 # The merge copies histograms only: hadd (ROOT 6.34) would also merge the "mu" RNTuples, ~75 GB of MC.
 # usage (from anywhere; runs in the el9 container):  bash binned_d24.sh
-SRC=${SKNANO_OUTPUT:-/gv0/Users/snuintern2/SKNanoOutput}/fake/MakeTree_MatchWP_KS_D24/2024
-DST=${FAKE_ROOT:-/data6/Users/snuintern2/fake}/2024_data_nf
+#   V15_FLAGS=MatchWP_KS_D24B ERA=2024_data_btag bash binned_d24.sh   the D24B production (adds FR_AwayJetPt20/B)
+SRC=${SKNANO_OUTPUT:-/gv0/Users/snuintern2/SKNanoOutput}/fake/MakeTree_${V15_FLAGS:-MatchWP_KS_D24}/2024
+DST=${FAKE_ROOT:-/data6/Users/snuintern2/fake}/${ERA:-2024_data_nf}
 TOOLS=${FAKE_TOOLS:-/data6/Users/snuintern2/fake/Tools}
 mkdir -p $DST/plots
 singularity exec ${SIF:-/data6/Users/snuintern2/private-el9.sif} bash -c "unset PYTHONHOME PYTHONPATH; export MAMBA_ROOT_PREFIX=/opt/conda
