@@ -1,6 +1,7 @@
 """Draw nfsyst_dump.py's npz (container, cmsstyle), one canvas per |eta| bin:
   nfsyst_delta_eta<i>  delta f / f [%] vs conePt for the prompt normalization at -15% and +15%, binned map (all rows)
-                       and network projection (test split), in the layout of AN-25-154 Fig. 52;
+                       and network projection (test split, the k = 1 networks carried to k analytically), in the
+                       layout of AN-25-154 Fig. 52;
   nfsyst_f_eta<i>      f vs conePt at the nominal normalization: binned map with its statistical error and the
                        network projection with the spread of f inside the cell (arXiv:2511.06972 Fig. 10).
 usage (from the BDT root):  python neuralff/context/session_2026-12/nfsyst/nfsyst_draw.py [npz] [outdir]"""
@@ -54,7 +55,7 @@ def get(key, iy):
 
 for iy in range(len(etab) - 1):
     eta = f"{etab[iy]:g} < |#eta| < {etab[iy + 1]:g}"
-    dl = {(m, kk): 100. * get(f"k{kk}__delta_{x}", iy) for m, x in (("bin", "f_bin_all"), ("nn", "f_nn"))
+    dl = {(m, kk): 100. * get(f"k{kk}__delta_{x}", iy) for m, x in (("bin", "f_bin_all"), ("nn", "f_nn_analytic"))
           for kk in ("085", "115")}
     ymax = min(150., 1.3 * max([np.nanmax(np.abs(v)) for v in dl.values() if np.isfinite(v).any()] + [1.]))
     c = CMS.cmsCanvas(f"nfsyst_delta_eta{iy}", ptb[0], ptb[-1], -ymax, 1.6 * ymax, "p_{T}^{corr} [GeV]",

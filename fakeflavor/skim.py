@@ -287,7 +287,10 @@ def skim_file(path: Path, era: str, sample: str, is_data: bool,
         if len(arr) == 0:
             continue
         n_final += len(arr)
-        kept.append(derive(arr))
+        # to_packed: a masked record array is an IndexedArray view that keeps
+        # the whole 2M-row chunk alive. Unpacked, WtoMuNu_2J (72 chunks, 4%
+        # kept) held 156 GB and was OOM-killed.
+        kept.append(ak.to_packed(derive(arr)))
 
     if not n_final:
         log.info("  %-34s raw=%8d  away40=%8d  stitch=%8d  final=%8d",
