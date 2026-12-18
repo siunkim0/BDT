@@ -8,11 +8,11 @@
 Prefixes: btag (away jet b-tagged), awaypt20, awaypt60 (away-jet pT threshold 20 / 60 GeV).
 y is symmetric about 0, from the cells below 50 GeV; larger values are arrows with their value, and a cell whose
 nominal or varied binned f is not positive is "No data".
-total_{binned,network}_eta*  the summary of the three sources (the style of AN-25-154 Fig. 52), per |eta| bin up to
-                    50 GeV: each variation's delta f / f on the test rows without its stat error (AwayJetPt: pT 20 and
+total_{binned,network}_eta*  the summary of the three sources (the style of AN-25-154 Fig. 52), per |eta| bin, log x
+                    over the whole range, y from the cells below 50 GeV (a point beyond is an arrow with its value): each variation's delta f / f on the test rows without its stat error (AwayJetPt: pT 20 and
                     60 GeV; HasBJet; PromptNorm: k = 0.85 and 1.15, from nfsyst_dump.py's npz, the network's
-                    analytic), and the total, hatched: per direction the quadrature sum over the sources of each
-                    one's largest shift that way.
+                    analytic), and the total, hatched: the envelope of the points, from the lowest to the highest
+                    shift of any variation (and 0).
 usage (from the BDT root):  python neuralff/context/session_2026-12/btagsyst/btag_draw.py [npz] [outdir] [variant ...]
 (default outdir neuralff/plots/syst, one folder per source in it: btag, awaypt, total, next to nf of nfsyst_draw.py;
 default variants: away pt20 pt60 total)"""
@@ -186,39 +186,57 @@ if "total" in TAGS:
                ("HasBJet", red, ("away__delta_bin_test",), ("away__rt_delta_nn_N",)),
                ("PromptNorm", ROOT.kGreen + 2, ("k085__delta_f_bin_test", "k115__delta_f_bin_test"),
                 ("k085__delta_f_nn_analytic", "k115__delta_f_nn_analytic"))]
-    nb = int((ptb[1:] <= 50.).sum())
-    lo, hi = ptb[:nb], ptb[1:nb + 1]
-    xc = (lo + hi) / 2.
+    lo, hi, xc = ptb[:-1], ptb[1:], xpos(0., True)
     tot = {}
     for m, im in (("binned", 2), ("network", 3)):
-        sh = [[v[k][:nb] for k in s[im]] for s in SOURCES]
-        tot[m] = (sh, *(np.sqrt(sum(np.max([np.clip(sg * x, 0., None) for x in xs], axis=0) ** 2 for xs in sh))
-                        for sg in (1., -1.)))
-    Y = 0.5 if max(np.nanmax(u) for _, *ud in tot.values() for u in ud) < 0.4 else 1.
+        sh = [[v[k] for k in s[im]] for s in SOURCES]
+        tot[m] = (sh, *(np.clip(np.nanmax([sg * x for xs in sh for x in xs], axis=0), 0., None) for sg in (1., -1.)))
+    Y = 0.5 if max(np.nanmax(u[low]) for _, *ud in tot.values() for u in ud) < 0.4 else 1.
     (out / "total").mkdir(parents=True, exist_ok=True)
     for m, (sh, up, dn) in tot.items():
         for iy in range(ny):
             name = f"total_{m}_eta{iy}"
-            c = CMS.cmsCanvas(name, ptb[0], hi[-1], -Y, Y, "p_{T}^{corr} [GeV]", "#DeltaFR / FR", square=False, iPos=0,
+            c = CMS.cmsCanvas(name, ptb[0], ptb[-1], -Y, Y, "p_{T}^{corr} [GeV]", "#DeltaFR / FR", square=False, iPos=0,
                               extraSpace=0.06, yTitOffset=1.2)   # the title left of the decimal labels
-            CMS.GetcmsCanvasHist(c).GetXaxis().SetTitleOffset(1.1)
-            X, Yn = ndc(c, False, Y, hi[-1])
+            h = CMS.GetcmsCanvasHist(c)
+            c.SetLogx(); h.GetXaxis().SetMoreLogLabels(); h.GetXaxis().SetNoExponent(); h.GetXaxis().SetTitleOffset(1.1)
+            X, Yn = ndc(c, True, Y)
             ok = np.isfinite(up[:, iy]) & np.isfinite(dn[:, iy])
+            bu, bd = np.minimum(up[:, iy], Y), np.minimum(dn[:, iy], Y)   # the band stops at the frame
             band = ROOT.TGraphAsymmErrors(int(ok.sum()), xc[ok], np.zeros(int(ok.sum())), (xc - lo)[ok], (hi - xc)[ok],
-                                          dn[ok, iy], up[ok, iy])
+                                          bd[ok], bu[ok])
             keep.append(band)
             CMS.cmsDraw(band, "2", fstyle=3004, fcolor=ROOT.kBlack, lcolor=ROOT.kBlack, lwidth=0)
-            CMS.cmsDrawLine(ROOT.TLine(ptb[0], 0., hi[-1], 0.), lcolor=ROOT.kBlack, lstyle=ROOT.kSolid, lwidth=1)
-            boxes = [(X(lo[i]), X(hi[i]), Yn(-dn[i, iy]), Yn(up[i, iy]), 1.) for i in np.flatnonzero(ok)]
-            entries = [(band, "Total", "F")]
-            for k, (lab, col, *_) in enumerate(SOURCES):
-                x = xc + (-0.25, 0., 0.25)[k] * (hi - lo) / 2.   # side by side within a bin, as in the delta figures
-                for y in sh[k]:
-                    g = graph(x, y[:, iy])
+            CMS.cmsDrawLine(ROOT.TLine(ptb[0], 0., ptb[-1], 0.), lcolor=ROOT.kBlack, lstyle=ROOT.kSolid, lwidth=1)
+            boxes = [(X(lo[i]), X(hi[i]), Yn(-bd[i]), Yn(bu[i]), 1.) for i in np.flatnonzero(ok)]
+            # one point set per variation, the sources side by side within a bin as in the delta figures
+            pts = [(k, col, xpos((-0.25, 0., 0.25)[k], True), y[:, iy])
+                   for k, (lab, col, *_) in enumerate(SOURCES) for y in sh[k]]
+            taken = {}   # per bin, the heights already used: the points in range, then the arrow labels
+            for k, col, x, y in pts:
+                for i in np.flatnonzero(np.isfinite(y) & (np.abs(y) <= Y)):
+                    taken.setdefault(i, []).append(y[i])
+            gs = {}
+            for k, col, x, y in pts:
+                off = np.isfinite(y) & (np.abs(y) > Y)
+                g = graph(x, np.where(off, np.nan, y))
+                if g is not None:
                     CMS.cmsDraw(g, "P", marker=20, msize=1.3, mcolor=col, lcolor=col)
-                    boxes += [(X(x[i]) - 0.02, X(x[i]) + 0.02, Yn(y[i, iy]) - 0.03, Yn(y[i, iy]) + 0.03, 1.)
-                              for i in np.flatnonzero(np.isfinite(y[:, iy]))]
-                entries.append((g, lab, "P"))
+                    gs.setdefault(k, g)
+                boxes += [(X(x[i]) - 0.02, X(x[i]) + 0.02, Yn(y[i]) - 0.03, Yn(y[i]) + 0.03, 1.)
+                          for i in np.flatnonzero(np.isfinite(y) & ~off)]
+                for i in np.flatnonzero(off):
+                    sg = np.sign(y[i])
+                    # the value under the arrow, at the first height clear of the bin's points and labels
+                    yl = next((h for h in sg * Y * np.arange(0.72, -0.01, -0.09)
+                               if all(abs(h - t) > 0.08 * Y for t in taken.get(i, []))), sg * 0.72 * Y)
+                    taken.setdefault(i, []).append(yl)
+                    a = ROOT.TArrow(x[i], sg * 0.80 * Y, x[i], sg * 0.98 * Y, 0.015, "|>")
+                    a.SetLineColor(col); a.SetFillColor(col); a.SetLineWidth(2); a.Draw(); keep.append(a)
+                    text(x[i], yl, f"{y[i]:+.2f}".replace("-", "#minus"), size=0.03, color=col)
+                    boxes += [(X(x[i]) - 0.04, X(x[i]) + 0.04, Yn(yl) - 0.02, Yn(yl) + 0.02, 3.),
+                              (X(x[i]) - 0.01, X(x[i]) + 0.01, *sorted((Yn(sg * 0.80 * Y), Yn(sg * Y))), 3.)]
+            entries = [(band, "Total", "F")] + [(gs[k], lab, "P") for k, (lab, *_) in enumerate(SOURCES) if k in gs]
             eta = f"{etab[iy]:g} < |#eta| < {etab[iy + 1]:g}"
             meth = "Binned map" if m == "binned" else "Network"
             x0, x1, y0, y1 = place(c, max(width(eta, 0.045), width(meth, 0.038)) + 0.02, 0.12, boxes)
