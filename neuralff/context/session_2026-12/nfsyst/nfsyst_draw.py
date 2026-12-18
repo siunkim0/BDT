@@ -100,7 +100,7 @@ for logx in (False, True):
                     text(x[i], s * 0.72 * YMAX, f"{y[i]:+.0f}%".replace("-", "#minus"), color=col)
         for i in np.flatnonzero(bad):
             text(xpos(0., logx)[i], 0.10 * YMAX, "No data", size=0.026, color=grey)
-        text(0.21, 0.80, eta + ", test rows", size=0.034, align=12, ndc=True)
+        text(0.21, 0.80, eta, size=0.034, align=12, ndc=True)
         text(0.21, 0.75, "Prompt normalization #pm15%", size=0.030, align=12, ndc=True)
         c.RedrawAxis()
         c.SaveAs(str(out / f"nfsyst_delta_eta{iy}{sfx}.png"))
@@ -119,8 +119,7 @@ for logx in (False, True):
         CMS.cmsDraw(gb, "PZ", marker=20, msize=1.1, mcolor=ROOT.kBlack, lcolor=ROOT.kBlack)
         for i in np.flatnonzero(bad):
             text(xc[i], 0.03, "No data", size=0.026, color=grey)
-        leg = CMS.cmsLeg(0.45, 0.67, 0.92, 0.86, textSize=0.036)
-        leg.SetHeader("Test rows")
+        leg = CMS.cmsLeg(0.45, 0.72, 0.92, 0.84, textSize=0.036)   # above the network band
         leg.AddEntry(gb, "Binned (stat.)", "PE")
         if gn is not None:
             leg.AddEntry(gn, "Network (spread in the cell)", "F")
