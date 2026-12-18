@@ -234,7 +234,8 @@ def skim_file(path: Path, era: str, sample: str, is_data: bool,
               keep_all_flavors: bool = False, tree: str = TREE,
               spec: dict = None, is_prompt_mc: bool = False,
               scales: dict | None = None,
-              select: dict | None = None) -> ak.Array | None:
+              select: dict | None = None,
+              away: str = "ev_hasAway40") -> ak.Array | None:
     """Skim one ROOT file into the flat awkward array the trainers read.
 
     `is_prompt_mc` inverts the isPrompt cut and flips the weight sign: such a
@@ -252,10 +253,11 @@ def skim_file(path: Path, era: str, sample: str, is_data: bool,
             continue
         n_raw += len(chunk)
 
-        # Central measurement region. The ntuple was written with the loosest
-        # away-jet cut (30 GeV) so that Central (40) and both away-jet
-        # systematics are offline cuts on the same rows.
-        arr = chunk[ak.to_numpy(chunk["ev_hasAway40"])]
+        # Measurement region: an away jet above the config's threshold (`away:`,
+        # default the Central 40 GeV). The ntuple is written with the loosest
+        # away-jet cut (20 GeV since D24B), so every away-jet variation is an
+        # offline cut on the same rows.
+        arr = chunk[ak.to_numpy(chunk[away])]
         n_central += len(arr)
 
         arr = stitch(arr, spec)
@@ -293,7 +295,7 @@ def skim_file(path: Path, era: str, sample: str, is_data: bool,
         kept.append(ak.to_packed(derive(arr)))
 
     if not n_final:
-        log.info("  %-34s raw=%8d  away40=%8d  stitch=%8d  final=%8d",
+        log.info("  %-34s raw=%8d  away=%8d  stitch=%8d  final=%8d",
                  path.name, n_raw, n_central, n_stitch, n_final)
         return None
 
@@ -305,7 +307,7 @@ def skim_file(path: Path, era: str, sample: str, is_data: bool,
     arr["era"] = ak.Array([str(era)] * n_final)
     arr["sample"] = ak.Array([str(sample)] * n_final)
 
-    log.info("  %-34s raw=%8d  away40=%8d  stitch=%8d  final=%8d",
+    log.info("  %-34s raw=%8d  away=%8d  stitch=%8d  final=%8d",
              path.name, n_raw, n_central, n_stitch, n_final)
     return arr
 
@@ -339,6 +341,7 @@ def main() -> None:
     log.info("Tree '%s', stitch on %s: %s", tree, stitch_spec["pt_col"],
              " | ".join(f"{p['name']}<{p.get('upto', 'inf')}"
                         for p in stitch_spec["paths"]))
+    log.info("Away-jet cut: %s", cfg.get("away", "ev_hasAway40"))
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -385,7 +388,8 @@ def main() -> None:
             for f in files:
                 a = skim_file(f, era, sample, is_data, args.keep_all_flavors,
                               tree, stitch_spec, is_prompt_mc,
-                              scales.get(era), cfg.get("select"))
+                              scales.get(era), cfg.get("select"),
+                              cfg.get("away", "ev_hasAway40"))
                 if a is not None:
                     parts.append(a)
         if not parts:

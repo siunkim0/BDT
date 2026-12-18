@@ -6,7 +6,8 @@
                        matches the tight data, f_1 = 0 after the clip of fakerate_data_pre.py, delta undefined);
   nfsyst_f_eta<i>      f vs conePt at the nominal normalization: binned map with its statistical error and the
                        network projection with the spread of f inside the cell (arXiv:2511.06972 Fig. 10).
-usage (from the BDT root):  python neuralff/context/session_2026-12/nfsyst/nfsyst_draw.py [npz] [outdir]"""
+usage (from the BDT root):  python neuralff/context/session_2026-12/nfsyst/nfsyst_draw.py [npz] [outdir]
+(default outdir neuralff/plots/syst/nf, next to the btag / awaypt folders of btag_draw.py)"""
 import sys
 from pathlib import Path
 
@@ -17,7 +18,7 @@ import cmsstyle as CMS
 H = "neuralff/context/session_2026-12/nfsyst"
 YMAX = 300.                             # % ; one symmetric range for every |eta| bin
 d = np.load(sys.argv[1] if len(sys.argv) > 1 else f"{H}/out/nfsyst.npz")
-out = Path(sys.argv[2] if len(sys.argv) > 2 else f"{H}/out")
+out = Path(sys.argv[2] if len(sys.argv) > 2 else "neuralff/plots/syst/nf")
 out.mkdir(parents=True, exist_ok=True)
 ROOT.gROOT.SetBatch(True)
 CMS.SetEnergy(13.6)
@@ -102,8 +103,7 @@ for logx in (False, True):
         text(0.21, 0.80, eta, size=0.034, align=12, ndc=True)
         text(0.21, 0.75, "Prompt normalization #pm15%", size=0.030, align=12, ndc=True)
         c.RedrawAxis()
-        for ext in ("png", "pdf"):
-            c.SaveAs(str(out / f"nfsyst_delta_eta{iy}{sfx}.{ext}"))
+        c.SaveAs(str(out / f"nfsyst_delta_eta{iy}{sfx}.png"))
 
         fb, eb = get("k100__f_bin_all", iy), get("k100__f_bin_all_err", iy)
         fn, sn = get("k100__f_nn", iy), get("k100__f_nn_spread", iy)
@@ -125,6 +125,5 @@ for logx in (False, True):
             leg.AddEntry(gn, "Network (spread in the cell)", "F")
         text(0.21, 0.79, eta, size=0.036, align=12, ndc=True)
         c.RedrawAxis()
-        for ext in ("png", "pdf"):
-            c.SaveAs(str(out / f"nfsyst_f_eta{iy}{sfx}.{ext}"))
+        c.SaveAs(str(out / f"nfsyst_f_eta{iy}{sfx}.png"))
 print("DRAW DONE", out)

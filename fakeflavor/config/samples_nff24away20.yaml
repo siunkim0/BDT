@@ -1,0 +1,60 @@
+# The away-jet pT systematic (AN-25-154 L1476-1481, the away-jet threshold 40 -> 20 / 60 GeV for muons): the D24B
+# trees of samples_nff24btag.yaml skimmed with an away jet above 20 GeV (`away: ev_hasAway20`) instead of the Central
+# 40, so the 20 GeV rows are kept and every away-jet variation (20, 60, the b tag) is a mask on one parquet.
+# The ev_hasAway40 rows equal ntuples_nff24btag row for row (btagsyst/btag_dump.py --check-d24).
+#   $V -m fakeflavor.skim --config fakeflavor/config/samples_nff24away20.yaml --out fakeflavor/data/ntuples_nff24away20 \
+#       --data --keep-all-flavors
+#
+select:
+  all:
+    - [ev_met, "<", 25.]
+    - [ev_mt, "<", 25.]
+
+ntuple_root: fakeflavor/data/v15_ttree
+
+eras:
+  - "2024"
+
+tag: nff24btag      # the D24B trees
+
+away: ev_hasAway20
+
+tree: mu
+stitch:
+  pt_col: mu_conept
+  paths:
+    - {name: Mu8,  pass: pass_mu8,  weight: w_mu8, upto: 30.0}
+    - {name: Mu17, pass: pass_mu17, weight: w_mu17}
+
+mc:
+  DY:
+    glob: "DYto2Mu_MLL*.root"
+    prompt: true
+  WtoMuNu:
+    glob: "WtoMuNu_*J.root"
+    prompt: true
+  WtoTauNu:
+    glob: "WtoTauNu_*J.root"
+    prompt: true
+  TTLJ:
+    glob: "TTLJ_powheg.root"
+    prompt: true
+  TTLL:
+    glob: "TTLL_powheg.root"
+    prompt: true
+  ST:
+    glob: "ST_*.root"
+    prompt: true
+  WW:
+    glob: "WWto2L2Nu.root"
+    prompt: true
+  WZ:
+    glob: "WZto3LNu.root"
+    prompt: true
+  ZZ:
+    glob: "ZZto4L.root"
+    prompt: true
+
+data:
+  Muon:
+    glob: "Muon[01]_*.root"

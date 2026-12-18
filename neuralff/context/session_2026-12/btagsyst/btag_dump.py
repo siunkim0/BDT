@@ -1,30 +1,36 @@
-"""Away-jet b-tag systematic of the 2024 data fake rate (AN-25-154 RequireHeavyTag): binned map vs the nominal neural
-fake factor, per (conePt, |eta|) cell.
+"""Away-jet variations of the 2024 data fake rate (AN-25-154 L1472-1481): binned map vs the nominal neural fake factor,
+per (conePt, |eta|) cell. Source type: the away jet b-tagged (RequireHeavyTag). Source energy scale: the away-jet pT
+threshold moved from 40 to 20 and 60 GeV (+-20 GeV for muons).
 venv, from the BDT root:
   python neuralff/context/session_2026-12/btagsyst/btag_dump.py [--ntuples P] [--model M] [--fr2d F] [--check-d24 P] [--out D]
-Rows: the D24B parquet (MeasReg, an away jet above 40 GeV), data at w = +1, prompt MC at w = -s w_MC. Two tags:
-  away   an away jet (pT > 40, dR(mu) > 0.7) passes UParT medium (ev_nawayjetb40 > 0), the quoted variation
-  event  any cleaned jet above 40 GeV passes it (ev_jet40_btagmax > WP), the event-level tag of AN-25-154's code
-Per cell, all rows unless named (stat errors binomial, sqrt(f (1 - f) sum w^2) / |denominator|, as binned_fr):
-  f_bin     sum_T w / sum_L w, nominal and tagged (the map and its variation, AN Fig. 52)
+Rows: the D24B parquet skimmed with an away jet above 20 GeV (MeasReg), data at w = +1, prompt MC at w = -s w_MC.
+The nominal N is the rows with an away jet above 40 GeV (ev_hasAway40, the training rows of the network). Variants V:
+  away   N and an away jet above 40 GeV passes UParT medium (ev_nawayjetb40 > 0), the quoted b-tag variation
+  event  N and any cleaned jet above 40 GeV passes it (ev_jet40_btagmax > WP), the event-level tag of AN-25-154's code
+  pt20   an away jet above 20 GeV (every row): N plus rows the network never saw
+  pt60   an away jet above 60 GeV (ev_hasAway60), inside N
+Per cell, over V unless named (stat errors binomial, sqrt(f (1 - f) sum w^2) / |denominator|, as binned_fr):
+  f_bin     sum_T w / sum_L w, nominal and varied (the map and its variation, AN Fig. 52)
   P         the nominal network (the k = 1 data-arm ratio model) projected on the subtracted population,
             sum w sigma(q) / sum w with the signed weights. It uses no label, so it runs on every row. No subtraction
-            classifier: subT/subL learned the prompt mix of the whole region, not of the tagged rows.
-  delta     f_tag / f_nom - 1 (binned; also the nominal map's miss on the tagged rows) and P_tag / P_nom - 1 (network)
-  resid_rel (1 + delta_bin) / (1 + delta_NN) - 1: the b tag's shift the network misses (the map misses delta_bin).
-            0 means its inputs carry what the b tag selects on.
-  resid     sum_T w / sum_L w sigma - 1 on the tagged rows, which also holds the network's nominal non-closure
-            f_nom / P_nom - 1 (resid_rel divides it out). _test on the test rows only (out of sample), _train on the
-            training rows: a fit that memorized the tagged rows shows train near 0 and test away from it.
-            resid_bin_test is the map's miss on the test rows.
-  pt_*      the same summed over |eta| per conePt bin, cells with f_nom > 0
-  pt_sv_*, pt_nosv_*  within one class of the source jet (an SV, sv_n > 0, or none): tagged / untagged - 1 of f and
-            of P, the shift the b tag makes at a fixed SV class; sv_share is the data share with an SV
+            classifier: subT/subL learned the prompt mix of N, not of V.
+  delta     f_V / f_N - 1 (binned; also the nominal map's miss on V) and P_V / P_N - 1 (network)
+  resid_rel (1 + delta_bin) / (1 + delta_NN) - 1: the variation's shift the network misses (the map misses delta_bin).
+            0 means its inputs carry what the variation selects on.
+  resid     sum_T w / sum_L w sigma - 1 on V, which also holds the network's nominal non-closure f_N / P_N - 1
+            (resid_rel divides it out). _test on the test rows only, _train on the training rows: a fit that
+            memorized the rows shows train near 0 and test away from it. resid_bin_test is the map's miss on test rows.
+  pt_*      the same summed over |eta| per conePt bin, cells with f_N > 0
+  pt_sv_*, pt_nosv_*  within one class of the source jet (an SV, sv_n > 0, or none): moved / rest - 1 of f and of P,
+            where moved is V and rest N \ V for a variant inside N (tagged vs untagged), moved V \ N and rest N for
+            one that contains N (the 20-40 GeV rows vs the nominal); sv_share_{moved,rest} is the data share with an SV
   chi2      sum (miss / error)^2 over the cells below 50 GeV, map and network
-  --fr2d       fakerate_data_pre.py's FR / FR_AwayJetB against the binned f (all rows), unclipped cells (the U4 gate)
-  --check-d24  the D24 parquet: same rows (sorted by sample, run, lumi, evt), every D24 column but ev_nawayjetb40
-               byte-identical (the U3 gate: the k = 1 models and their hash split apply unchanged)
-Writes <out>/btag.json and <out>/btag.npz."""
+  --fr2d       fakerate_data_pre.py's FR, FR_AwayJetB, FR_AwayJetPt20, FR_AwayJetPt60 against the binned f, unclipped
+               cells
+  --check-d24  a reference parquet (D24, or the D24B one with away jet > 40): its rows are the ev_hasAway40 rows here
+               (sorted by sample, run, lumi, evt), every column but ev_nawayjetb40 byte-identical or within rtol for
+               floats (the k = 1 models and their hash split apply unchanged)
+Writes <out>/awayjet.json and <out>/awayjet.npz."""
 import argparse
 import json
 import os
@@ -44,7 +50,7 @@ WP = 0.1272   # UParTAK4 medium, 2024 (BTV btagging.json.gz; fake.cc prints the 
 
 p = argparse.ArgumentParser()
 p.add_argument("--config", default="neuralff/config/nff3_data24.yaml")
-p.add_argument("--ntuples", default="fakeflavor/data/ntuples_nff24btag/data_sub.parquet")
+p.add_argument("--ntuples", default="fakeflavor/data/ntuples_nff24away20/data_sub.parquet")
 p.add_argument("--model", default="neuralff/data/models/nff_d24_k100_ratio.pt")
 p.add_argument("--nfsyst", default="neuralff/context/session_2026-12/nfsyst/out/nfsyst.npz")
 p.add_argument("--fr2d", default=None)
@@ -54,17 +60,19 @@ a = p.parse_args()
 
 
 def check_d24(old, new, rtol=1e-6):
-    """Rows matched on (sample, run, lumi, evt); every old column but ev_nawayjetb40 must agree: byte-identical, or for
-    floats within rtol (D24B: weight differs by <= 4.4e-16 in MC rows, the Z-peak scale's last bit; jet_ptrel by one
-    float32 ulp in one row)."""
+    """Rows matched on (sample, run, lumi, evt), the new parquet's ev_hasAway40 rows only; every old column but
+    ev_nawayjetb40 must agree: byte-identical, or for floats within rtol (D24 vs D24B: weight differs by <= 4.4e-16 in
+    MC rows, the Z-peak scale's last bit; jet_ptrel by one float32 ulp in one row)."""
     import pyarrow.parquet as pq
     fo, fn = pq.ParquetFile(old), pq.ParquetFile(new)
     key = ["sample", "run", "lumi", "evt"]
 
-    def order(f):
+    def order(f, keep=None):
         t = f.read(columns=key)
-        return np.lexsort([t.column(k).to_numpy(zero_copy_only=False) for k in reversed(key)])
-    oo, on = order(fo), order(fn)
+        idx = np.arange(t.num_rows) if keep is None else np.flatnonzero(keep)
+        return idx[np.lexsort([t.column(k).to_numpy(zero_copy_only=False)[idx] for k in reversed(key)])]
+    oo = order(fo)
+    on = order(fn, fn.read(columns=["ev_hasAway40"]).column(0).to_numpy(zero_copy_only=False).astype(bool))
     if len(oo) != len(on):
         return {"ok": False, "rows": [len(oo), len(on)]}
     bad, rounding = [], {}
@@ -98,15 +106,21 @@ if a.check_d24:
     print("check_d24:", out["check_d24"], flush=True)
 
 cols = D.load(Path(a.ntuples), cfg, cfg["default_set"],
-              extra=["isData", "ev_nawayjetb40", "ev_awayjet_btagmax", "ev_jet40_btagmax", "sv_n"])
+              extra=["isData", "ev_nawayjetb40", "ev_awayjet_btagmax", "ev_jet40_btagmax", "sv_n",
+                     "ev_hasAway20", "ev_hasAway40", "ev_hasAway60"])
 n = len(cols["isTight"])
 data, tight = np.asarray(cols["isData"]).astype(bool), np.asarray(cols["isTight"]).astype(bool)
 w = np.asarray(cols["weight"], dtype=np.float64)
 test = D.event_uniform(cols, int(cfg["train"]["seed"])) < float(cfg["train"]["test_size"])
-tags = {"away": np.asarray(cols["ev_nawayjetb40"]) > 0,
-        "event": np.asarray(cols["ev_jet40_btagmax"], dtype=np.float64) > WP}
+has = {k: np.asarray(cols[f"ev_hasAway{k}"]).astype(bool) for k in (20, 40, 60)}
+assert has[20].all(), "the skim keeps rows with an away jet above 20 GeV only"
+nom = has[40]
+tags = {"away": nom & (np.asarray(cols["ev_nawayjetb40"]) > 0),
+        "event": nom & (np.asarray(cols["ev_jet40_btagmax"], dtype=np.float64) > WP),
+        "pt20": has[20],
+        "pt60": has[60]}
 # the WP constant and the branch must agree on the away tag
-assert np.array_equal(tags["away"], np.asarray(cols["ev_awayjet_btagmax"], dtype=np.float64) > WP), "WP mismatch"
+assert np.array_equal(tags["away"], nom & (np.asarray(cols["ev_awayjet_btagmax"], dtype=np.float64) > WP)), "WP mismatch"
 cp = cell_conept(cols, np.arange(n), ptb, ovf)
 ix, iy = np.searchsorted(ptb, cp, side="right") - 1, np.searchsorted(etab, cols["mu_abseta"], side="right") - 1
 cell = np.where((ix >= 0) & (ix < nx) & (iy >= 0) & (iy < ny), ix * ny + iy, -1)
@@ -134,12 +148,12 @@ def ratio(num, den, D):
 
 
 arr = {"ptcorr": ptb, "abseta": etab}
-arr["f_bin_nom"], arr["f_bin_nom_err"] = binned_fr(cols, np.arange(n), ptb, etab, ovf)
-N = sums(np.ones(n, dtype=bool))
+arr["f_bin_nom"], arr["f_bin_nom_err"] = binned_fr(cols, np.flatnonzero(nom), ptb, etab, ovf)
+N = sums(nom)
 assert np.allclose(N["T"] / N["L"], arr["f_bin_nom"], rtol=1e-9, equal_nan=True), "cells differ from binned_fr"
 arr["P_nom"] = N["S"] / N["L"]
 if Path(a.nfsyst).exists():   # the signed projection against source 1's w_f projection (test rows), same model
-    Nt = sums(test)
+    Nt = sums(test & nom)
     arr["P_nom_vs_nfsyst"] = Nt["S"] / Nt["L"] / np.load(a.nfsyst)["k100__f_nn"] - 1.
 ok = arr["f_bin_nom"] > 0                   # the cells the nominal map predicts; the rest are "No data"
 below50 = ok & (ptb[1:, None] <= 50.)
@@ -155,13 +169,16 @@ def pool(num, den, D):
 
 for v, t in tags.items():
     A = {}
+    inside = not (t & ~nom).any()             # b tag, pt60: V inside N; pt20: V contains N
+    assert inside or not (nom & ~t).any(), f"{v}: neither inside nor containing the nominal"
+    moved, rest = (t, nom & ~t) if inside else (t & ~nom, nom)
     R, Rt, Rr = sums(t), sums(t & test), sums(t & ~test)
-    A["frac_data"] = csum(1., data & t) / csum(1., data)
+    A["frac_data"] = csum(1., data & t) / csum(1., data & nom)
     A["prompt_frac_tight"] = -csum(w, ~data & t & tight) / csum(1., data & t & tight)
     A["f_bin"] = R["T"] / R["L"]
     A["f_bin_err"] = ratio(R["T"], R["L"], R)[1]
     A["P"] = R["S"] / R["L"]
-    # the binned shift is also the nominal map's miss on the tagged rows; resid is the network's
+    # the binned shift is also the nominal map's miss on V; resid is the network's
     A["delta_bin"], A["delta_bin_err"] = ratio(R["T"], R["L"] * arr["f_bin_nom"], R)
     A["delta_nn"] = A["P"] / arr["P_nom"] - 1.
     A["resid"], A["resid_err"] = ratio(R["T"], R["S"], R)
@@ -176,10 +193,10 @@ for v, t in tags.items():
     for p in ("", "pt_"):
         A[p + "resid_rel"] = (1. + A[p + "delta_bin"]) / (1. + A[p + "delta_nn"]) - 1.
         A[p + "resid_rel_err"] = A[p + "delta_bin_err"] / (1. + A[p + "delta_nn"])
-    A["pt_sv_share_tag"] = z(csum(1., data & t & hassv)) / z(csum(1., data & t))
-    A["pt_sv_share_untag"] = z(csum(1., data & ~t & hassv)) / z(csum(1., data & ~t))
+    A["pt_sv_share_moved"] = z(csum(1., data & moved & hassv)) / z(csum(1., data & moved))
+    A["pt_sv_share_rest"] = z(csum(1., data & rest & hassv)) / z(csum(1., data & rest))
     for c, cm in (("sv", hassv), ("nosv", ~hassv)):
-        Ct, Cu = sums(t & cm), sums(~t & cm)
+        Ct, Cu = sums(moved & cm), sums(rest & cm)
         ft, et = pool(Ct["T"], Ct["L"], Ct)
         fu, eu = pool(Cu["T"], Cu["L"], Cu)
         ft, fu = ft + 1., fu + 1.
@@ -187,8 +204,8 @@ for v, t in tags.items():
         A[f"pt_{c}_delta_nn"] = (pool(Ct["S"], Ct["L"], Ct)[0] + 1.) / (pool(Cu["S"], Cu["L"], Cu)[0] + 1.) - 1.
     arr.update({f"{v}__{k}": x for k, x in A.items()})
     chi2 = lambda k: float(np.sum((A[k][below50] / A[k + "_err"][below50]) ** 2))
-    out[v] = {"tagged_data_rows": int((data & t).sum()), "tagged_frac_data": float((data & t).sum() / data.sum()),
-              "tagged_data_rows_test": int((data & t & test).sum()),
+    out[v] = {"data_rows": int((data & t).sum()), "data_rows_over_nominal": float((data & t).sum() / (data & nom).sum()),
+              "data_rows_test": int((data & t & test).sum()),
               f"chi2_below50 ({int(below50.sum())} cells)": {"map_miss": chi2("delta_bin"),
                                                             "net_miss": chi2("resid_rel"),
                                                             "net_miss_abs_test": chi2("resid_test"),
@@ -196,27 +213,32 @@ for v, t in tags.items():
 if a.fr2d:
     import uproot
     with uproot.open(a.fr2d) as f:
-        for key, name in (("f_bin_nom", "FR"), ("away__f_bin", "FR_AwayJetB")):
+        for key, name in (("f_bin_nom", "FR"), ("away__f_bin", "FR_AwayJetB"), ("pt20__f_bin", "FR_AwayJetPt20"),
+                          ("pt60__f_bin", "FR_AwayJetPt60")):
             if name not in f:
                 continue
             h = f[name].values()[:nx, :ny]
-            ok = (h > 0) & np.isfinite(arr[key])
-            out.setdefault("fr2d_gate", {})[name] = {"cells": int(ok.sum()),
-                                                     "max_rel_diff": float(np.max(np.abs(arr[key][ok] / h[ok] - 1.)))}
+            good = (h > 0) & np.isfinite(arr[key])
+            rel = np.where(good, np.abs(arr[key] / np.where(good, h, 1.) - 1.), 0.)
+            i, j = np.unravel_index(np.argmax(rel), rel.shape)
+            # the worst cell is named: where the prompt MC cancels the data (f ~ 1e-4) float sums differ at 1e-4
+            out.setdefault("fr2d_gate", {})[name] = {"cells": int(good.sum()), "max_rel_diff": float(rel[i, j]),
+                                                     "worst_cell": [float(ptb[i]), float(etab[j])],
+                                                     "worst_f": float(h[i, j])}
 
 Path(a.out).mkdir(parents=True, exist_ok=True)
-np.savez(Path(a.out) / "btag.npz", **arr)
-Path(a.out, "btag.json").write_text(json.dumps(out, indent=1))
+np.savez(Path(a.out) / "awayjet.npz", **arr)
+Path(a.out, "awayjet.json").write_text(json.dumps(out, indent=1))
 print(json.dumps({k: v for k, v in out.items() if k != "edges"}, indent=1))
 for v in tags:
-    print(f"\n=== tag: {v}   (all rows; the map misses delta_bin, the network resid_rel)")
+    print(f"\n=== variant: {v}   (the map misses delta_bin, the network resid_rel)")
     for j in range(ny):
-        print(f"|eta| {etab[j]:g}-{etab[j + 1]:g}  conePt  tagged  prompt(T)  f_nom   f_tag +- stat     delta_bin (%)   "
+        print(f"|eta| {etab[j]:g}-{etab[j + 1]:g}  conePt  V/N data  prompt(T)  f_nom   f_V +- stat       delta_bin (%)   "
               f"P_nom   P_tag   delta_NN (%)   resid_rel (%)")
         for i in range(nx):
             g = lambda k: arr[k][i, j]
             pm = lambda k: f"{100 * g(f'{v}__{k}'):+7.1f} +- {100 * g(f'{v}__{k}_err'):5.1f}"
-            print(f"  {ptb[i]:5g}-{ptb[i + 1]:<5g} {100 * g(f'{v}__frac_data'):5.1f}%  {100 * g(f'{v}__prompt_frac_tight'):6.1f}%  "
+            print(f"  {ptb[i]:5g}-{ptb[i + 1]:<5g} {100 * g(f'{v}__frac_data'):6.1f}%   {100 * g(f'{v}__prompt_frac_tight'):6.1f}%  "
                   f"{g('f_bin_nom'):.4f}  {g(f'{v}__f_bin'):.4f} +- {g(f'{v}__f_bin_err'):.4f}  {pm('delta_bin')}  "
                   f"{g('P_nom'):.4f}  {g(f'{v}__P'):.4f}  {100 * g(f'{v}__delta_nn'):+7.1f}      {pm('resid_rel')}")
     pt = lambda k, i: f"{100 * arr[f'{v}__pt_{k}'][i]:+7.1f}"
@@ -226,12 +248,13 @@ for v in tags:
     for i in range(nx):
         print(f"  {ptb[i]:5g}-{ptb[i + 1]:<5g}        {pm('delta_bin', i)}  {pt('delta_nn', i)}     {pm('resid_rel', i)}  "
               f"|                     {pm('resid_test', i)}  {pm('resid_train', i)}")
-    print("within one SV class, pooled: tagged / untagged - 1 (%), data and network")
-    print("  conePt      SV share tag untag   SV: data          network   no SV: data       network")
+    print(f"within one SV class, pooled: moved / rest - 1 (%), data and network; moved = "
+          f"{'V, rest = N - V' if (tags[v] & ~nom).sum() == 0 else 'V - N, rest = N'}")
+    print("  conePt      SV share moved rest  SV: data          network   no SV: data       network")
     for i in range(nx):
-        print(f"  {ptb[i]:5g}-{ptb[i + 1]:<5g} {arr[f'{v}__pt_sv_share_tag'][i]:9.3f} {arr[f'{v}__pt_sv_share_untag'][i]:6.3f}"
+        print(f"  {ptb[i]:5g}-{ptb[i + 1]:<5g} {arr[f'{v}__pt_sv_share_moved'][i]:9.3f} {arr[f'{v}__pt_sv_share_rest'][i]:6.3f}"
               f"   {pm('sv_delta_bin', i)}  {pt('sv_delta_nn', i)}   {pm('nosv_delta_bin', i)}  {pt('nosv_delta_nn', i)}")
 if "P_nom_vs_nfsyst" in arr:
     print("\nP_nom (signed projection) / source-1 w_f projection - 1 (%), below 50 GeV:")
     print(np.array2string(100 * arr["P_nom_vs_nfsyst"][:6], precision=2, suppress_small=True))
-print(f"\nwrote {a.out}/btag.json, btag.npz")
+print(f"\nwrote {a.out}/awayjet.json, awayjet.npz")
