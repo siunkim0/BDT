@@ -1,11 +1,11 @@
 """Draw nfsyst_dump.py's npz (container, cmsstyle), one canvas per |eta| bin and x scale (linear, and log as _logx):
-  nfsyst_delta_eta<i>  delta f / f [%] vs conePt for the prompt normalization at -15% and +15%, binned map (all rows)
-                       and network projection (test split, the k = 1 networks carried to k analytically), in the
+  nfsyst_delta_eta<i>  delta f / f [%] vs conePt for the prompt normalization at -15% and +15%, binned map and network
+                       projection (the k = 1 networks carried to k analytically), both on the test rows, in the
                        layout of AN-25-154 Fig. 52; y symmetric at +-YMAX, larger shifts drawn as arrows with their
                        value, and "No data" for the binned map where its nominal f is not positive (the prompt MC
                        matches the tight data, f_1 = 0 after the clip of fakerate_data_pre.py, delta undefined);
-  nfsyst_f_eta<i>      f vs conePt at the nominal normalization: binned map with its statistical error and the
-                       network projection with the spread of f inside the cell (arXiv:2511.06972 Fig. 10).
+  nfsyst_f_eta<i>      f vs conePt at the nominal normalization on the test rows: binned map with its statistical
+                       error and the network projection with the spread of f inside the cell (arXiv:2511.06972 Fig. 10).
 usage (from the BDT root):  python neuralff/context/session_2026-12/nfsyst/nfsyst_draw.py [npz] [outdir]
 (default outdir neuralff/plots/syst/nf, next to the btag / awaypt folders of btag_draw.py)"""
 import sys
@@ -75,13 +75,13 @@ for logx in (False, True):
     sfx = "_logx" if logx else ""
     for iy in range(len(etab) - 1):
         eta = f"{etab[iy]:g} < |#eta| < {etab[iy + 1]:g}"
-        bad = ~(get("k100__f_bin_all", iy) > 0)                 # binned f_1 <= 0: delta undefined
+        bad = ~(get("k100__f_bin_test", iy) > 0)                # binned f_1 <= 0: delta undefined
         c = CMS.cmsCanvas(f"nfsyst_delta_eta{iy}{sfx}", ptb[0], ptb[-1], -YMAX, YMAX, "p_{T}^{corr} [GeV]",
                           "#Deltaf / f [%]", square=True, iPos=11, extraSpace=0.06)
         axes(c, logx)
         CMS.cmsDrawLine(ROOT.TLine(ptb[0], 0., ptb[-1], 0.), lcolor=grey, lstyle=ROOT.kDashed, lwidth=2)
         leg = CMS.cmsLeg(0.19, 0.17, 0.45, 0.35, textSize=0.030)
-        for m, key, shift, mk, lab in (("bin", "f_bin_all", -0.2, 20, "Binned"), ("nn", "f_nn_analytic", 0.2, 25, "Network")):
+        for m, key, shift, mk, lab in (("bin", "f_bin_test", -0.2, 20, "Binned"), ("nn", "f_nn_analytic", 0.2, 25, "Network")):
             x = xpos(shift, logx)
             for kk, col, sgn in (("085", blue, "#minus"), ("115", red, "+")):
                 y = 100. * get(f"k{kk}__delta_{key}", iy)
@@ -100,12 +100,12 @@ for logx in (False, True):
                     text(x[i], s * 0.72 * YMAX, f"{y[i]:+.0f}%".replace("-", "#minus"), color=col)
         for i in np.flatnonzero(bad):
             text(xpos(0., logx)[i], 0.10 * YMAX, "No data", size=0.026, color=grey)
-        text(0.21, 0.80, eta, size=0.034, align=12, ndc=True)
+        text(0.21, 0.80, eta + ", test rows", size=0.034, align=12, ndc=True)
         text(0.21, 0.75, "Prompt normalization #pm15%", size=0.030, align=12, ndc=True)
         c.RedrawAxis()
         c.SaveAs(str(out / f"nfsyst_delta_eta{iy}{sfx}.png"))
 
-        fb, eb = get("k100__f_bin_all", iy), get("k100__f_bin_all_err", iy)
+        fb, eb = get("k100__f_bin_test", iy), get("k100__f_bin_test_err", iy)
         fn, sn = get("k100__f_nn", iy), get("k100__f_nn_spread", iy)
         c = CMS.cmsCanvas(f"nfsyst_f_eta{iy}{sfx}", ptb[0], ptb[-1], 0., 1.5 * np.nanmax(np.r_[fb, fn, 0.1]),
                           "p_{T}^{corr} [GeV]", "Fake rate", square=True, iPos=11, extraSpace=0.06)
@@ -119,7 +119,8 @@ for logx in (False, True):
         CMS.cmsDraw(gb, "PZ", marker=20, msize=1.1, mcolor=ROOT.kBlack, lcolor=ROOT.kBlack)
         for i in np.flatnonzero(bad):
             text(xc[i], 0.03, "No data", size=0.026, color=grey)
-        leg = CMS.cmsLeg(0.45, 0.72, 0.92, 0.86, textSize=0.036)
+        leg = CMS.cmsLeg(0.45, 0.67, 0.92, 0.86, textSize=0.036)
+        leg.SetHeader("Test rows")
         leg.AddEntry(gb, "Binned (stat.)", "PE")
         if gn is not None:
             leg.AddEntry(gn, "Network (spread in the cell)", "F")

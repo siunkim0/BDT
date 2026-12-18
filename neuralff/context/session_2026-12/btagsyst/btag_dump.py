@@ -2,7 +2,8 @@
 per (conePt, |eta|) cell. Source type: the away jet b-tagged (RequireHeavyTag). Source energy scale: the away-jet pT
 threshold moved from 40 to 20 and 60 GeV (+-20 GeV for muons).
 venv, from the BDT root:
-  python neuralff/context/session_2026-12/btagsyst/btag_dump.py [--ntuples P] [--model M] [--fr2d F] [--check-d24 P] [--out D]
+  python neuralff/context/session_2026-12/btagsyst/btag_dump.py [--ntuples P] [--model M] [--retrained PREFIX] [--boot B]
+      [--fr2d F] [--check-d24 P] [--out D]
 Rows: the D24B parquet skimmed with an away jet above 20 GeV (MeasReg), data at w = +1, prompt MC at w = -s w_MC.
 The nominal N is the rows with an away jet above 40 GeV (ev_hasAway40, the training rows of the network). Variants V:
   away   N and an away jet above 40 GeV passes UParT medium (ev_nawayjetb40 > 0), the quoted b-tag variation
@@ -25,6 +26,16 @@ Per cell, over V unless named (stat errors binomial, sqrt(f (1 - f) sum w^2) / |
             where moved is V and rest N \ V for a variant inside N (tagged vs untagged), moved V \ N and rest N for
             one that contains N (the 20-40 GeV rows vs the nominal); sv_share_{moved,rest} is the data share with an SV
   chi2      sum (miss / error)^2 over the cells below 50 GeV, map and network
+Test rows only (the comparison quoted since 2026-12-18; no network trained on them), per cell and pooled (pt_):
+  delta_bin_test   f_V / f_N - 1, bootstrap error (N and V share rows)
+  rt_delta_nn_N/V  P_v / P_N - 1 on the test rows of N / of V: the network retrained on V (run_retrain.sh) against
+                   the nominal one, same rows and weights, so only the network differs. _N is the network systematic.
+  rt_closure       f_V / P_v - 1 on V's test rows: the retrained network closes where it was trained
+  noise            the training noise at V's size: rt_delta_nn_N of a network retrained on a random subsample of N as
+                   large as V (null16 for away, null35 for pt60); for pt20, which contains N, the shift between
+                   networks on two disjoint halves of N, half1 / half0 - 1, times sqrt(1 - n_N / n_V) / 2 (noise
+                   variance falling as 1 / rows; noise_sigma_N_below50 checks that null by null). The nominal
+                   retrained on the same rows (nom) is the retraining gate (the training is deterministic: 0)
   --fr2d       fakerate_data_pre.py's FR, FR_AwayJetB, FR_AwayJetPt20, FR_AwayJetPt60 against the binned f, unclipped
                cells
   --check-d24  a reference parquet (D24, or the D24B one with away jet > 40): its rows are the ev_hasAway40 rows here
@@ -52,6 +63,9 @@ p = argparse.ArgumentParser()
 p.add_argument("--config", default="neuralff/config/nff3_data24.yaml")
 p.add_argument("--ntuples", default="fakeflavor/data/ntuples_nff24away20/data_sub.parquet")
 p.add_argument("--model", default="neuralff/data/models/nff_d24_k100_ratio.pt")
+p.add_argument("--retrained", default="neuralff/data/models/nff_d24aw",
+               help="prefix of run_retrain.sh's models, <prefix>_<set>_ratio.pt; the sets found are used")
+p.add_argument("--boot", type=int, default=200, help="bootstrap replicas of the test-row binned shift")
 p.add_argument("--nfsyst", default="neuralff/context/session_2026-12/nfsyst/out/nfsyst.npz")
 p.add_argument("--fr2d", default=None)
 p.add_argument("--check-d24", default=None)
@@ -133,12 +147,27 @@ def csum(x, m):
 
 # sigma on every row: a projection uses no label, so P and delta_NN run on the rows of the binned delta. Only the
 # residual uses labels; the training rows' residual against the test rows' shows what the fit memorized.
-sig = 1. / (1. + np.exp(-FakeFactor(Path(a.model)).logit(cols).astype(np.float64)))
+def sigma(path):
+    return 1. / (1. + np.exp(-FakeFactor(Path(path)).logit(cols).astype(np.float64)))
 
 
-def sums(m):
-    """Per-cell sums over the rows m: T = sum s y, L = sum s, S = sum s sigma, Q = sum s^2."""
-    return {"T": csum(w * tight, m), "L": csum(w, m), "S": csum(w * sig, m), "Q": csum(w * w, m)}
+sig = sigma(a.model)
+# the retrained networks (run_retrain.sh); NOISE names the training noise at a variant's size. b tag and pt60 lie
+# inside N: a network on a random subsample of N as large as V, against the nominal one. pt20 contains N, which no
+# subsample of N mirrors: two networks on disjoint halves of N against each other, variance 4 s_N^2 (s_N the noise of a
+# network on N, if the variance falls as 1 / rows) and free of the small-sample bias both halves share, scaled to
+# s_N^2 (1 - n_N / n_V), a network on V against one on N inside it. The training is deterministic, so the nominal
+# retrained on the same rows (nom) reproduces nff_d24_k100 and measures no noise; it is the retraining gate instead.
+rt = {s: sigma(f"{a.retrained}_{s}_ratio.pt") for s in ("nom", "away", "pt20", "pt60", "null16", "null35", "half0",
+                                                         "half1") if Path(f"{a.retrained}_{s}_ratio.pt").exists()}
+NOISE = {"away": "null16", "pt60": "null35", "pt20": "halves"}
+FRAC = {"null16": .16, "null35": .35, "half0": .5, "half1": .5}   # each null's share of the events (--subsample)
+
+
+def sums(m, s=None):
+    """Per-cell sums over the rows m: T = sum s y, L = sum s, S = sum s sigma, Q = sum s^2 (sigma of the nominal
+    network unless given)."""
+    return {"T": csum(w * tight, m), "L": csum(w, m), "S": csum(w * (sig if s is None else s), m), "Q": csum(w * w, m)}
 
 
 def ratio(num, den, D):
@@ -167,6 +196,55 @@ def pool(num, den, D):
     return z(num) / z(den) - 1., np.sqrt(z(f * (1. - f) * D["Q"])) / np.abs(z(den))
 
 
+# Test rows only (the user's choice, 2026-12-18): the binned shift and the networks on the same events, none of which
+# any network trained on. f_V and f_N share rows, so the binned shift's error is a bootstrap of the test rows (Poisson
+# weights per row, the same for N and V), which keeps that correlation; ratio()'s error ignores it.
+NT = sums(nom & test)
+arr["f_bin_nom_test"], arr["f_bin_nom_test_err"] = NT["T"] / NT["L"], ratio(NT["T"], NT["L"], NT)[1]
+ok_t = np.nan_to_num(arr["f_bin_nom_test"]) > 0
+below50_t = ok_t & (ptb[1:, None] <= 50.)
+zt = lambda x: np.where(ok_t, x, 0.).sum(axis=1)
+it = np.flatnonzero(test & (cell >= 0))
+wt, yt, ct = w[it], tight[it].astype(np.float64), cell[it]
+mt = {"nom": nom[it], **{v: t[it] for v, t in tags.items()}}
+tsum = lambda x, m: np.bincount(ct[m], weights=x[m], minlength=nx * ny).reshape(nx, ny)
+rng, boot = np.random.default_rng(20261218), {v: ([], []) for v in tags}
+for b in range(a.boot):
+    wb = wt * rng.poisson(1., len(it))
+    S = {k: (tsum(wb * yt, m), tsum(wb, m)) for k, m in mt.items()}
+    fN = S["nom"][0] / S["nom"][1]
+    for v in tags:
+        T, L = S[v]
+        boot[v][0].append(T / (L * fN) - 1.)
+        boot[v][1].append(zt(T) / zt(L * fN) - 1.)
+bstd = lambda x: np.nanstd(np.where(np.isfinite(x), x, np.nan), axis=0)
+
+
+def rt_shift(s, m, ref=None):
+    """P_s / P_ref - 1 (ref: the nominal network) per cell and pooled on the rows m: the same signed weights, so only
+    the network differs."""
+    num, den = csum(w * s, m), csum(w * (sig if ref is None else ref), m)
+    return num / den - 1., zt(num) / zt(den) - 1.
+
+
+for s in ("nom", *FRAC):
+    if s in rt:
+        arr[f"ref_{s}__rt_delta_nn_N"], arr[f"ref_{s}__pt_rt_delta_nn_N"] = rt_shift(rt[s], nom & test)
+if {"half0", "half1"} <= rt.keys():
+    arr["ref_halves__rt_delta_nn_N"], arr["ref_halves__pt_rt_delta_nn_N"] = rt_shift(rt["half1"], nom & test,
+                                                                                     rt["half0"])
+rms = lambda x: float(np.sqrt(np.nanmean(x[below50_t] ** 2)))
+# s_N from each null, if the noise variance falls as 1 / rows: a subsample at share f against N has s_N^2 (1 / f - 1),
+# the halves against each other 4 s_N^2. The nested nulls also hold their small-sample bias, the halves' shift does not.
+sN = {s: rms(arr[f"ref_{s}__rt_delta_nn_N"]) / np.sqrt(1. / f - 1.) for s, f in FRAC.items() if s in rt}
+if "ref_halves__rt_delta_nn_N" in arr:
+    sN["halves"] = rms(arr["ref_halves__rt_delta_nn_N"]) / 2.
+out["noise_sigma_N_below50"] = sN
+if "nom" in rt:   # the nominal retrained from the away20 parquet against nff_d24_k100: 0 if the training is deterministic
+    out["retrain_gate"] = {"nom_vs_k100_max_abs_shift_test": float(np.nanmax(np.abs(arr["ref_nom__rt_delta_nn_N"]))),
+                           "nom_vs_k100_max_abs_sigma": float(np.max(np.abs(rt["nom"] - sig)))}
+
+
 for v, t in tags.items():
     A = {}
     inside = not (t & ~nom).any()             # b tag, pt60: V inside N; pt20: V contains N
@@ -193,6 +271,28 @@ for v, t in tags.items():
     for p in ("", "pt_"):
         A[p + "resid_rel"] = (1. + A[p + "delta_bin"]) / (1. + A[p + "delta_nn"]) - 1.
         A[p + "resid_rel_err"] = A[p + "delta_bin_err"] / (1. + A[p + "delta_nn"])
+    # test rows: the binned shift (bootstrap error) and the retrained network V against the nominal one
+    A["delta_bin_test"] = Rt["T"] / (Rt["L"] * arr["f_bin_nom_test"]) - 1.
+    A["pt_delta_bin_test"] = zt(Rt["T"]) / zt(Rt["L"] * arr["f_bin_nom_test"]) - 1.
+    A["delta_bin_test_err"], A["pt_delta_bin_test_err"] = bstd(np.array(boot[v][0])), bstd(np.array(boot[v][1]))
+    test_rows = {"chi2_bin_shift": float(np.sum((A["delta_bin_test"][below50_t] / A["delta_bin_test_err"][below50_t]) ** 2)),
+                 "rms_bin_shift": rms(A["delta_bin_test"])}
+    if v in rt:
+        A["rt_delta_nn_N"], A["pt_rt_delta_nn_N"] = rt_shift(rt[v], nom & test)    # the network systematic
+        A["rt_delta_nn_V"], A["pt_rt_delta_nn_V"] = rt_shift(rt[v], t & test)
+        Rv = sums(t & test, rt[v])                                                  # V's network closes on V's test rows
+        A["rt_closure"], A["rt_closure_err"] = ratio(Rv["T"], Rv["S"], Rv)
+        A["pt_rt_closure"], A["pt_rt_closure_err"] = pool(Rv["T"], Rv["S"], Rv)
+        test_rows.update({"rms_net_shift_N": rms(A["rt_delta_nn_N"]), "rms_net_shift_V": rms(A["rt_delta_nn_V"]),
+                          "chi2_rt_closure": float(np.sum((A["rt_closure"][below50_t] / A["rt_closure_err"][below50_t]) ** 2))})
+        r = (data & nom).sum() / (data & t).sum()   # n_N / n_V; the noise variance at V's size is s_N^2 |r - 1|
+        if f"ref_{NOISE.get(v)}__rt_delta_nn_N" in arr:
+            sc = np.sqrt(abs(r - 1.)) / 2. if NOISE[v] == "halves" else 1.
+            A["noise"], A["pt_noise"] = (sc * arr[f"ref_{NOISE[v]}__rt_delta_nn_N"],
+                                         sc * arr[f"ref_{NOISE[v]}__pt_rt_delta_nn_N"])
+            test_rows.update({"noise_set": NOISE[v], "noise_scale": float(sc), "rms_noise": rms(A["noise"])})
+        if "halves" in sN:
+            test_rows["rms_noise_from_halves"] = float(sN["halves"] * np.sqrt(abs(r - 1.)))
     A["pt_sv_share_moved"] = z(csum(1., data & moved & hassv)) / z(csum(1., data & moved))
     A["pt_sv_share_rest"] = z(csum(1., data & rest & hassv)) / z(csum(1., data & rest))
     for c, cm in (("sv", hassv), ("nosv", ~hassv)):
@@ -209,7 +309,8 @@ for v, t in tags.items():
               f"chi2_below50 ({int(below50.sum())} cells)": {"map_miss": chi2("delta_bin"),
                                                             "net_miss": chi2("resid_rel"),
                                                             "net_miss_abs_test": chi2("resid_test"),
-                                                            "net_miss_abs_train": chi2("resid_train")}}
+                                                            "net_miss_abs_train": chi2("resid_train")},
+              f"test_rows_below50 ({int(below50_t.sum())} cells)": test_rows}
 if a.fr2d:
     import uproot
     with uproot.open(a.fr2d) as f:
@@ -248,6 +349,13 @@ for v in tags:
     for i in range(nx):
         print(f"  {ptb[i]:5g}-{ptb[i + 1]:<5g}        {pm('delta_bin', i)}  {pt('delta_nn', i)}     {pm('resid_rel', i)}  "
               f"|                     {pm('resid_test', i)}  {pm('resid_train', i)}")
+    if f"{v}__pt_rt_delta_nn_N" in arr:
+        print(f"|eta| < {etab[-1]:g} pooled, TEST rows  conePt  delta_bin (%)   | retrained network shift (%): on N  on V  "
+              f"noise ({NOISE.get(v, '-')}) | nominal network on V | V's network closure on V (%)")
+        for i in range(nx):
+            print(f"  {ptb[i]:5g}-{ptb[i + 1]:<5g}        {pm('delta_bin_test', i)}  |  {pt('rt_delta_nn_N', i)} "
+                  f"{pt('rt_delta_nn_V', i)}  {pt('noise', i) if f'{v}__pt_noise' in arr else '      -'}  |  "
+                  f"{pt('delta_nn', i)}  |  {pm('rt_closure', i)}")
     print(f"within one SV class, pooled: moved / rest - 1 (%), data and network; moved = "
           f"{'V, rest = N - V' if (tags[v] & ~nom).sum() == 0 else 'V - N, rest = N'}")
     print("  conePt      SV share moved rest  SV: data          network   no SV: data       network")

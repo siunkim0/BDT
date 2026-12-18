@@ -584,6 +584,14 @@ def main() -> None:
                         "config.default_set). 'paper5' uses conePt, the axis the "
                         "reference map is binned in; 'paper5_rawpt' uses raw "
                         "mu_pt and is the WP-free control.")
+    p.add_argument("--select", action="append", default=[], metavar="'COL OP VAL'",
+                   help="an extra row of the config's select: block (repeatable), e.g. 'ev_hasAway60 == 1': an offline "
+                        "cut on the parquet, such as an away-jet variation of the measurement region")
+    p.add_argument("--subsample", type=lambda s: tuple(float(x) for x in s.split(":")) if ":" in s else (0., float(s)),
+                   default=None, metavar="FRAC|LO:HI",
+                   help="keep the events whose event-key hash, independent of the split's (data.event_uniform at "
+                        "seed + 1), is below FRAC or in [LO, HI): a random share of the events, disjoint for disjoint "
+                        "ranges, the same events in every classifier of the data arm")
     p.add_argument("--epochs", type=int, default=None, help="override config")
     p.add_argument("--batch-size", type=int, default=None, help="override train.batch_size")
     # ---- the data arm (arXiv:2511.06972 Fig. 3) on a data_sub parquet: data at w = +1, prompt MC at -s*w_MC
@@ -648,6 +656,9 @@ def main() -> None:
         raise SystemExit("Probe options require --probe-reference")
 
     cfg = load_yaml(args.config)
+    if args.select:
+        rows = [(c, o, float(v)) for c, o, v in (s.split() for s in args.select)]
+        cfg["select"] = {"all": [list(r) for r in (cfg.get("select") or {}).get("all", [])] + [list(r) for r in rows]}
     if args.target != "ratio" or args.sub_models or args.prompt_scale is not None:
         cfg = data_arm(cfg, args)
     tcfg = cfg["train"]
@@ -670,6 +681,12 @@ def main() -> None:
             log.info("Keeping %d/%d rows with sample == %s",
                      keep.sum(), len(keep), args.sample)
             cols = {k: v[keep] for k, v in cols.items()}
+    if args.subsample is not None:
+        u = D.event_uniform(cols, seed + 1)
+        keep = (u >= args.subsample[0]) & (u < args.subsample[1])
+        log.info("Keeping %d/%d rows: the events with hash in [%.3g, %.3g) (event hash at seed %d)",
+                 keep.sum(), len(keep), *args.subsample, seed + 1)
+        cols = {k: v[keep] for k, v in cols.items()}
 
     splits = D.make_splits(cols, cfg)
     train_mask = np.zeros(len(cols["isTight"]), dtype=bool)
@@ -923,7 +940,7 @@ def main() -> None:
                 "config": cfg,
                 "splits": {k: v for k, v in splits.items()},
                 "weight_scale": float(w_scale)}, out)
-    meta = {"ntuples": str(args.ntuples), "sample": args.sample,
+    meta = {"ntuples": str(args.ntuples), "sample": args.sample, "subsample": args.subsample,
             "n_rows": int(len(y)), "n_parameters": int(n_par),
             "best_epoch": best["epoch"], "val_loss": best["bce"],
             "test_loss": te_loss, "test_auc": auc, "test_closure": closure,

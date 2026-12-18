@@ -125,12 +125,14 @@ np.savez(Path(a.out) / "nfsyst.npz", **arr)
 Path(a.out, "nfsyst.json").write_text(json.dumps(out, indent=1))
 print(json.dumps(out["k"], indent=1))
 for iy_ in range(ny):
-    print(f"\n|eta| {etab[iy_]:g}-{etab[iy_ + 1]:g}   conePt   f_bin(all)  delta NF-15% NF+15% (%) | f_NN(test)  "
-          f"delta analytic  | delta retrained")
+    print(f"\n|eta| {etab[iy_]:g}-{etab[iy_ + 1]:g}   conePt   f_bin(all)  delta NF-15% NF+15% (%) | f_bin(test)  "
+          f"delta (%)        | f_NN(test)  delta analytic  | delta retrained")
     for ix_ in range(nx):
         g = lambda key: arr.get(key, np.full((nx, ny), np.nan))[ix_, iy_]
         print(f"  {ptb[ix_]:5g}-{ptb[ix_ + 1]:<5g}   {g('k100__f_bin_all'):.4f}   "
               f"{100 * g('k085__delta_f_bin_all'):+8.2f} {100 * g('k115__delta_f_bin_all'):+8.2f}   | "
+              f"{g('k100__f_bin_test'):.4f}   {100 * g('k085__delta_f_bin_test'):+8.2f} "
+              f"{100 * g('k115__delta_f_bin_test'):+8.2f} | "
               f"{g('k100__f_nn'):.4f}   {100 * g('k085__delta_f_nn_analytic'):+7.2f} "
               f"{100 * g('k115__delta_f_nn_analytic'):+7.2f} | {100 * g('k085__delta_f_nn'):+7.2f} "
               f"{100 * g('k115__delta_f_nn'):+7.2f}")

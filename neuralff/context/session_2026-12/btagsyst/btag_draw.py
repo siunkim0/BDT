@@ -1,13 +1,13 @@
 """Draw btag_dump.py's npz (container, cmsstyle) per away-jet variant, one canvas per |eta| bin, one pooled over |eta|
-(_pooled), and x scale (linear, and log as _logx); stat errors of the varied rows:
-  <prefix>_delta_*  delta f / f [%] under the variation (AN-25-154 Fig. 52): the binned map and the nominal network
-                    projected on the varied rows;
-  <prefix>_miss_*   the shift each method misses on the varied rows [%]: the binned map misses all of delta_bin, the
-                    network (1 + delta_bin) / (1 + delta_NN) - 1. A network at 0 where the map is off means its inputs
-                    carry what the variation selects on.
-Prefixes: btag (away jet b-tagged), btag_event, awaypt20, awaypt60 (away-jet pT threshold 20 / 60 GeV).
-y is symmetric about 0, one range per figure type from the cells below 50 GeV; larger values are arrows with their
-value, and a cell whose nominal or varied binned f is not positive is "No data".
+(_pooled), and x scale (linear, and log as _logx). Every number is on the test rows, which no network trained on:
+  <prefix>_delta_*  delta f / f [%] under the variation (AN-25-154 Fig. 52): the binned map re-measured on the varied
+                    rows (bootstrap stat error), the network retrained on them against the nominal network on the
+                    nominal rows, and the same shift of a network retrained on a random subsample of N as large as V:
+                    the training noise the retrained shift has to beat (for pT > 20, which contains N, two networks
+                    on disjoint halves of N against each other, scaled to V's size).
+Prefixes: btag (away jet b-tagged), awaypt20, awaypt60 (away-jet pT threshold 20 / 60 GeV).
+y is symmetric about 0, from the cells below 50 GeV; larger values are arrows with their value, and a cell whose
+nominal or varied binned f is not positive is "No data".
 usage (from the BDT root):  python neuralff/context/session_2026-12/btagsyst/btag_draw.py [npz] [outdir] [variant ...]
 (default outdir neuralff/plots/syst, one folder per source in it: btag, awaypt, next to nf of nfsyst_draw.py;
 default variants: away pt20 pt60)"""
@@ -30,11 +30,10 @@ CMS.SetCmsTextFont(62)
 CMS.cmsstyle.cms_lumi = "2024, Prescaled"
 ptb, etab = d["ptcorr"], d["abseta"]
 blue, red, grey = ROOT.TColor.GetColor("#5790fc"), ROOT.TColor.GetColor("#e42536"), ROOT.kGray + 2
-# variant: (folder under out, file prefix, label, the rows the missed shift is measured on)
-VARIANTS = {"away": ("btag", "btag", "Away jet b-tagged (UParT M)", "b-tagged rows"),
-            "event": ("btag", "btag_event", "A jet above 40 GeV b-tagged (UParT M)", "b-tagged rows"),
-            "pt20": ("awaypt", "awaypt20", "Away jet p_{T} > 20 GeV", "varied rows"),
-            "pt60": ("awaypt", "awaypt60", "Away jet p_{T} > 60 GeV", "varied rows")}
+# variant: (folder under out, file prefix, label, the network trained for the noise reference)
+VARIANTS = {"away": ("btag", "btag", "Away jet b-tagged (UParT M)", "16% subsample"),
+            "pt20": ("awaypt", "awaypt20", "Away jet p_{T} > 20 GeV", "noise (halves)"),
+            "pt60": ("awaypt", "awaypt60", "Away jet p_{T} > 60 GeV", "35% subsample")}
 keep = []
 
 
@@ -64,6 +63,33 @@ def text(x, y, s, size=0.026, color=ROOT.kBlack, align=22, ndc=False):
     t.Draw(); keep.append(t)
 
 
+def width(s, size):
+    """NDC width of a TLatex string, estimated: 0.45 x size per printed character (measured 0.41 on these labels)."""
+    for a, b in (("#eta", "e"), ("#minus", "-"), ("_{T}", "T"), ("{", ""), ("}", "")):
+        s = s.replace(a, b)
+    return 0.45 * size * len(s)
+
+
+def place(c, W, H, boxes):
+    """A free spot for a W x H block (NDC) in the frame: the one with the least weight of drawn boxes (x0, x1, y0, y1,
+    weight) under it, along the bottom, then the top, then inside, left first. Text on text never reads (the labels
+    weigh 10, an arrow with its value 3), a marker under text barely (1), a thin error-bar line does (0.3)."""
+    l, r, b, t = c.GetLeftMargin(), c.GetRightMargin(), c.GetBottomMargin(), c.GetTopMargin()
+    ys = np.linspace(b + 0.02, 1. - t - 0.02 - H, 7)
+    spots = [(x, y) for y in (ys[0], ys[-1], *ys[1:-1]) for x in np.linspace(l + 0.02, 1. - r - 0.02 - W, 13)]
+    cost = lambda x, y: sum(wt for x0, x1, y0, y1, wt in boxes if x < x1 and x0 < x + W and y < y1 and y0 < y + H)
+    x, y = min(spots, key=lambda p: cost(*p))
+    return x, x + W, y, y + H
+
+
+def ndc(c, logx, Y):
+    """Data to NDC, x and y, for the frame of c."""
+    l, r, b, t = c.GetLeftMargin(), c.GetRightMargin(), c.GetBottomMargin(), c.GetTopMargin()
+    fx = ((lambda x: np.log(np.asarray(x, float) / ptb[0]) / np.log(ptb[-1] / ptb[0])) if logx
+          else (lambda x: (np.asarray(x, float) - ptb[0]) / (ptb[-1] - ptb[0])))
+    return (lambda x: l + (1. - l - r) * fx(x)), (lambda y: b + (1. - b - t) * (np.asarray(y, float) + Y) / (2. * Y))
+
+
 def yrange(vals):
     """Symmetric half-range: 1.4 x the largest finite |value|, rounded up to 10/25/50/100/..., capped at 300 %."""
     m = max([np.nanmax(np.abs(v)) for v in vals if np.isfinite(v).any()] + [5.])
@@ -76,18 +102,18 @@ def yrange(vals):
 ny = len(etab) - 1
 low = ptb[1:] <= 50.
 for TAG in TAGS:
-    folder, prefix, TAGTXT, rows = VARIANTS[TAG]
+    folder, prefix, TAGTXT, noise = VARIANTS[TAG]
     (out / folder).mkdir(parents=True, exist_ok=True)
-    # one column per |eta| bin, then the pooled one (pt_* arrays, cells with f_nom > 0 only)
-    nodata = np.column_stack([~((d["f_bin_nom"] > 0) & (d[f"{TAG}__f_bin"] > 0)), np.zeros(len(ptb) - 1, dtype=bool)])
+    # one column per |eta| bin, then the pooled one (pt_* arrays, test-row cells with f_nom > 0 only); f_V(test) > 0 is
+    # delta_bin_test > -1
+    nodata = np.column_stack([~((d["f_bin_nom_test"] > 0) & (d[f"{TAG}__delta_bin_test"] > -1.)),
+                              np.zeros(len(ptb) - 1, dtype=bool)])
     pct = lambda k: np.where(nodata, np.nan, 100. * np.column_stack([d[f"{TAG}__{k}"], d[f"{TAG}__pt_{k}"]]))
     FIGS = {
         "delta": ("#Deltaf / f [%]",
-                  [("Binned", pct("delta_bin"), pct("delta_bin_err"), 20, blue),
-                   ("Network", pct("delta_nn"), None, 25, red)]),
-        "miss": (f"Shift missed on {rows} [%]",
-                 [("Binned map", pct("delta_bin"), pct("delta_bin_err"), 20, blue),
-                  ("Network", pct("resid_rel"), pct("resid_rel_err"), 25, red)]),
+                  [("Binned", pct("delta_bin_test"), pct("delta_bin_test_err"), 20, blue),
+                   ("Network, retrained", pct("rt_delta_nn_N"), None, 25, red)]
+                  + ([(f"Network, {noise}", pct("noise"), None, 24, grey)] if noise else [])),
     }
     for fig, (ytitle, series) in FIGS.items():
         Y = yrange([s[1][low][np.isfinite(s[1][low])] for s in series])
@@ -102,32 +128,46 @@ for TAG in TAGS:
                     c.SetLogx(); h.GetXaxis().SetMoreLogLabels(); h.GetXaxis().SetNoExponent()
                 h.GetXaxis().SetTitleOffset(1.15); h.GetYaxis().SetTitleOffset(1.45)
                 CMS.cmsDrawLine(ROOT.TLine(ptb[0], 0., ptb[-1], 0.), lcolor=grey, lstyle=ROOT.kDashed, lwidth=2)
-                # off-scale points below the range put their arrows and labels at the bottom: the legend and the
-                # labels then go to the upper right, otherwise they sit at the bottom (the low-pT points crowd the top)
-                down = any((np.isfinite(sr[1][:, iy]) & (sr[1][:, iy] < -Y)).any() for sr in series)
-                leg = (CMS.cmsLeg(0.60, 0.66, 0.91, 0.76, textSize=0.030) if down
-                       else CMS.cmsLeg(0.19, 0.17, 0.50, 0.27, textSize=0.030))
+                X, Yn = ndc(c, logx, Y)
+                boxes, entries = [], []   # what is drawn, in NDC, for place()
                 for k, (lab, y, ey, mk, col) in enumerate(series):
-                    x = xpos(-0.2 if k == 0 else 0.2, logx)
+                    x = xpos((-0.25, 0., 0.25)[k], logx)
                     y, ey = y[:, iy], None if ey is None else ey[:, iy]
                     off = np.isfinite(y) & (np.abs(y) > Y)
                     g = graph(x, np.where(off, np.nan, y), ex=(x - ptb[:-1], ptb[1:] - x), ey=ey)
                     if g is None:
                         continue
                     CMS.cmsDraw(g, "PZ", marker=mk, msize=1.1, mcolor=col, lcolor=col)
-                    leg.AddEntry(g, lab, "PE" if ey is not None else "P")
+                    entries.append((g, lab, "PE" if ey is not None else "P"))
+                    e = np.zeros_like(y) if ey is None else np.nan_to_num(ey)
+                    for i in np.flatnonzero(np.isfinite(y) & ~off):
+                        xm, ym = X(x[i]), Yn(y[i])
+                        boxes += [(xm - 0.02, xm + 0.02, ym - 0.02, ym + 0.02, 1.),                          # marker
+                                  (X(ptb[i]), X(ptb[i + 1]), ym - 0.005, ym + 0.005, 0.3),                   # x bar
+                                  (xm - 0.005, xm + 0.005, Yn(max(y[i] - e[i], -Y)), Yn(min(y[i] + e[i], Y)), 0.3)]
                     for i in np.flatnonzero(off):
                         s = np.sign(y[i])
                         a = ROOT.TArrow(x[i], s * 0.80 * Y, x[i], s * 0.98 * Y, 0.015, "|>")
                         a.SetLineColor(col); a.SetFillColor(col); a.SetLineWidth(2); a.Draw(); keep.append(a)
-                        text(x[i], s * 0.72 * Y, f"{y[i]:+.0f}%".replace("-", "#minus"), color=col,
-                             align=32 if k == 0 else 12)   # the two series' labels side by side, never on each other
+                        # the series' labels one above the other: the same bin, never on each other
+                        text(x[i], s * (0.72, 0.63, 0.54)[k] * Y, f"{y[i]:+.0f}%".replace("-", "#minus"), color=col)
+                        boxes.append((X(x[i]) - 0.035, X(x[i]) + 0.035, *sorted((Yn(s * 0.50 * Y), Yn(s * Y))), 3.))
                 for i in np.flatnonzero(nodata[:, iy]):
+                    xc = X(xpos(0., logx)[i])
                     text(xpos(0., logx)[i], 0.10 * Y, "No data", size=0.026, color=grey)
-                eta = f"|#eta| < {etab[-1]:g}, pooled" if iy == ny else f"{etab[iy]:g} < |#eta| < {etab[iy + 1]:g}"
-                ylab = (0.86, 0.81) if down else (0.25, 0.20)
-                text(0.93, ylab[0], eta, size=0.034, align=32, ndc=True)
-                text(0.93, ylab[1], TAGTXT, size=0.030, align=32, ndc=True)
+                    boxes.append((xc - 0.06, xc + 0.06, Yn(0.05 * Y), Yn(0.15 * Y), 3.))
+                # the labels first, then the legend around what is drawn and the labels
+                eta = (f"|#eta| < {etab[-1]:g}" if iy == ny else f"{etab[iy]:g} < |#eta| < {etab[iy + 1]:g}") + ", test rows"
+                x0, x1, y0, y1 = place(c, max(width(eta, 0.034), width(TAGTXT, 0.030)) + 0.02, 0.10, boxes)
+                text(x0, y1 - 0.025, eta, size=0.034, align=12, ndc=True)
+                text(x0, y1 - 0.075, TAGTXT, size=0.030, align=12, ndc=True)
+                boxes.append((x0, x1, y0, y1, 10.))
+                # TLegend keeps the left quarter of its box for the markers
+                x0, x1, y0, y1 = place(c, max(width(lab, 0.030) for _, lab, _ in entries) / 0.75 + 0.02,
+                                       0.045 * len(entries) + 0.01, boxes)
+                leg = CMS.cmsLeg(x0, y0, x1, y1, textSize=0.030)
+                for g, lab, opt in entries:
+                    leg.AddEntry(g, lab, opt)
                 c.RedrawAxis()
                 c.SaveAs(str(out / folder / f"{name}.png"))
 print("DRAW DONE", out)
